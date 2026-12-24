@@ -7,6 +7,7 @@
 - **Dates** : ISO 8601. Les instants sont stockés en UTC et présentés dans le fuseau `Europe/Paris`.
 - **Écoute** : le serveur écoute uniquement sur `127.0.0.1` (`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`).
 - La documentation interactive (`/docs`, `/redoc`, `/openapi.json`) est désactivée : elle chargerait des fichiers depuis un service externe.
+- La matrice de traçabilité exigences → tests → sessions est dans [`TRACABILITE.md`](TRACABILITE.md).
 
 ## Format d'erreur
 
@@ -56,6 +57,8 @@ Les routes métier peuvent renvoyer un `code` plus précis (par exemple pour un 
 La trace technique n'est écrite que dans le journal local (journaliseur `app.errors`), avec le même `correlation_id`, la méthode et le chemin. Ni en-têtes (donc ni cookie), ni chaîne de requête, ni corps n'y sont écrits.
 
 ## Routes
+
+La liste ci-dessous est exhaustive : ce sont exactement les routes servies sous `/api/v1` par `app.main:app` (les pages de l'interface et les fichiers statiques ne sont pas sous ce préfixe). Le test `tests/test_acceptance.py::test_api_doc_lists_every_api_v1_route_of_the_app` compare les routes réellement servies (schéma OpenAPI de l'application) aux titres `###` de cette section : toute route ajoutée ou retirée doit être documentée ici pour garder la suite verte.
 
 ### `GET /api/v1/health`
 
