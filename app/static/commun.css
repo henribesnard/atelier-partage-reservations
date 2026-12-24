@@ -1,0 +1,265 @@
+/*
+ * Atelier partagé – styles communs.
+ * Mise en page fluide, lisible à 390 px de large ; aucune largeur fixe
+ * au-delà de 390 px ; focus toujours visible au clavier.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  color: #1b1f24;
+  background: #f6f7f9;
+}
+
+a {
+  color: #0b5394;
+}
+
+/* Focus visible au clavier sur tous les éléments interactifs. */
+:focus-visible {
+  outline: 3px solid #b35900;
+  outline-offset: 2px;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #b35900;
+  outline-offset: 2px;
+}
+
+.lien-evitement {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  padding: 0.5rem 0.75rem;
+  background: #ffffff;
+  z-index: 10;
+}
+
+.lien-evitement:focus {
+  top: 0.5rem;
+}
+
+.entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  background: #ffffff;
+  border-bottom: 1px solid #d0d5dc;
+}
+
+.marque {
+  margin: 0;
+  font-weight: 700;
+}
+
+.navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.navigation-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navigation-liens a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.utilisateur {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #4a525c;
+}
+
+.page {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.page-etroite {
+  max-width: 28rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.filtres {
+  flex-flow: row wrap;
+  align-items: flex-end;
+}
+
+.filtres .champ {
+  flex: 1 1 12rem;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  max-width: 100%;
+}
+
+input,
+select {
+  padding: 0.5rem;
+  border: 1px solid #6b7480;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+}
+
+.bouton {
+  padding: 0.5rem 1rem;
+  border: 1px solid #0b5394;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0b5394;
+  cursor: pointer;
+}
+
+.bouton-principal {
+  background: #0b5394;
+  color: #ffffff;
+}
+
+.bouton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.message {
+  margin: 1rem 0;
+  min-height: 1.5em;
+}
+
+.message-erreur {
+  color: #a1141c;
+  font-weight: 600;
+}
+
+.message-info {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #0b5394;
+  background: #e8f0f8;
+}
+
+.aide,
+.periode {
+  color: #4a525c;
+  font-size: 0.9rem;
+}
+
+/* Disponibilité : listes empilées, jamais de calendrier horizontal. */
+.liste-ressources,
+.jours,
+.creneaux {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ressource {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #d0d5dc;
+  border-radius: 6px;
+}
+
+.ressource-nom {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.ressource-type {
+  margin: 0 0 0.5rem;
+  color: #4a525c;
+}
+
+.jour {
+  border-top: 1px solid #e3e6ea;
+  padding: 0.25rem 0;
+}
+
+.jour summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
+}
+
+.jour-date {
+  font-weight: 600;
+}
+
+.creneaux {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.creneau {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.creneau-libre {
+  background: #e7f4ea;
+  border-color: #9fcfaa;
+}
+
+.creneau-occupe {
+  background: #fbe9e9;
+  border-color: #e0a3a3;
+}
+
+.creneau-etat {
+  font-weight: 600;
+}
