@@ -24,15 +24,43 @@ def _route_path(route: object) -> str:
     return getattr(route, "path", "")
 
 
+def _assert_bookings_register_adds_only_create_route(
+    application: FastAPI, before: list[object]
+) -> None:
+    """``bookings.register`` (session 07) ajoute ``POST /api/v1/bookings`` et rien d'autre.
+
+    Selon la version de FastAPI, ``include_router`` peut ajouter un objet sans
+    attribut ``path`` : la route est donc vérifiée par des requêtes réelles.
+    """
+    from app.errors import install_error_handlers
+
+    # Les routes existantes sont conservées, dans le même ordre, et un seul
+    # élément (le routeur des réservations) est ajouté.
+    routes = list(application.routes)
+    assert routes[: len(before)] == before
+    assert len(routes) == len(before) + 1
+
+    install_error_handlers(application)
+    with TestClient(application) as test_client:
+        # La route existe : sans session, le contrôle d'accès répond (et non 404).
+        assert test_client.post("/api/v1/bookings", json={}).status_code == 401
+        # Seule la méthode POST est servie sur ce chemin.
+        assert test_client.get("/api/v1/bookings").status_code == 405
+        # Rien d'autre n'est servi, ni sous ``/api/v1`` ni à la racine.
+        assert test_client.get("/api/v1/route-inconnue").status_code == 404
+        assert test_client.get("/").status_code == 404
+
+
 @pytest.mark.parametrize("module", MODULES)
 def test_default_register_adds_no_route(module: ModuleType) -> None:
-    """``bookings.register`` n'ajoute aucune route ; ``web.register`` (session 06)
-    n'ajoute que les routes de l'interface, sans rien sous ``/api/v1``."""
+    """``bookings.register`` (session 07) n'ajoute que ``POST /api/v1/bookings`` ;
+    ``web.register`` (session 06) n'ajoute que les routes de l'interface, sans
+    rien sous ``/api/v1``."""
     application = FastAPI()
     before = list(application.routes)
     assert module.register(application) is None
     if module is bookings:
-        assert list(application.routes) == before
+        _assert_bookings_register_adds_only_create_route(application, before)
         return
 
     # Les routes existantes sont conservées, dans le même ordre.

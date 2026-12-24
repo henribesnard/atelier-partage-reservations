@@ -312,6 +312,72 @@ Le module `app.timeslots` centralise les règles horaires ; la création de rés
 - `get_now` : dépendance FastAPI qui renvoie l'instant courant en UTC selon l'horloge injectée (`create_app(clock=...)`) ; remplaçable en test par `app.dependency_overrides[get_now]`.
 - `format_paris(moment)` : ISO 8601 en heure de Paris avec décalage.
 
+## Réservations
+
+### `POST /api/v1/bookings`
+
+Accès : session valide (membre ou administrateur), en-tête `X-CSRF-Token`. Un administrateur réserve pour lui-même avec cette même route. L'auteur de la réservation est toujours l'utilisateur de la session, jamais une valeur du corps.
+
+Crée une réservation `confirmee`, immédiatement, pour une à dix ressources sur un créneau standard (RG-03, RG-04, RG-05). La demande est enregistrée pour toutes les ressources ou pour aucune.
+
+Corps JSON (aucun autre champ n'est accepté) :
+
+| Champ | Obligatoire | Règle |
+| --- | --- | --- |
+| `resource_ids` | oui | Liste de 1 à 10 entiers JSON distincts (ni texte, ni décimal, ni booléen). |
+| `start` | oui | Date et heure du début (voir « Lecture des dates et heures »). |
+| `end` | oui | Date et heure de la fin. |
+| `note` | non | Texte ou `null`, rogné ; 500 caractères au plus après rognage ; vide après rognage, il est enregistré à `null`. Texte brut, jamais interprété comme HTML. |
+
+Le créneau suit les règles de `validate_slot` (voir « Règles de créneau ») : exactement 30 minutes, bornes sur `:00` ou `:30`, entre 08 h 00 et 22 h 00 heure de Paris, début non passé (un début égal à l'instant courant est accepté).
+
+Exemple :
+
+```json
+{"resource_ids": [1, 4], "start": "2030-06-03T10:00", "end": "2030-06-03T10:30", "note": "Atelier fictif"}
+```
+
+Réponse `201` :
+
+```json
+{
+  "id": 12,
+  "start": "2030-06-03T10:00:00+02:00",
+  "end": "2030-06-03T10:30:00+02:00",
+  "status": "confirmee",
+  "note": "Atelier fictif",
+  "resources": [
+    {"id": 4, "name": "Perceuse Démo n° 1", "type": "equipement"},
+    {"id": 1, "name": "Salle Démo Azur", "type": "salle"}
+  ],
+  "created_at": "2030-06-01T09:15:00+02:00"
+}
+```
+
+- `start`, `end`, `created_at` : ISO 8601 en heure de Paris avec décalage. En base, les instants sont en UTC.
+- `resources` : les ressources réservées, triées par type, puis nom, puis identifiant.
+
+Ordre des contrôles : session et jeton anti-CSRF ; corps ; dates et créneau ; puis, dans une seule transaction `BEGIN IMMEDIATE`, existence des ressources, état archivé, chevauchements et écriture. Les bornes sont semi-ouvertes `[début, fin)` : une réservation `[10:00, 10:30)` ne bloque pas `[10:30, 11:00)`. Seules les réservations `confirmee` bloquent ; une réservation annulée libère le créneau.
+
+| HTTP | `code` | Cas |
+| --- | --- | --- |
+| `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`user_id`, `status`…) ou de mauvais type. `details` indique le champ (`body.resource_ids`…) et le type d'erreur : `resource_ids_empty` (liste vide), `resource_ids_duplicate` (identifiant en double), `resource_ids_too_many` (plus de 10), `note_too_long`, `extra_forbidden`, `missing`, `int_type`, `string_type`, `list_type`… La valeur reçue n'est jamais renvoyée. |
+| `400` | `invalid_datetime` | `start` ou `end` illisible ou heure locale inexistante (`details` : `body.start` ou `body.end`). |
+| `400` | `invalid_interval`, `invalid_duration`, `slot_not_aligned`, `outside_opening_hours`, `slot_in_past` | Règles de créneau (voir « Règles de créneau »). |
+| `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout contrôle du corps). |
+| `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux (avant tout contrôle du corps). |
+| `404` | `resource_not_found` | Un ou plusieurs identifiants ne désignent aucune ressource ; `details` : `{"resource_ids": [...]}` (identifiants inconnus, triés). |
+| `409` | `resource_archived` | Une ou plusieurs ressources sont archivées ; `details` : `{"resource_ids": [...]}` (identifiants archivés, triés). |
+| `409` | `booking_conflict` | Une ou plusieurs ressources sont déjà réservées sur un créneau qui chevauche ; `details` : `{"resource_ids": [...]}` (identifiants en conflit, triés). Ni nom, ni auteur, ni note de l'autre réservation. |
+
+Après une erreur, aucune réservation ni liaison n'est enregistrée.
+
+### Atomicité et concurrence (développeurs)
+
+- La vérification et l'écriture se font dans une seule transaction `BEGIN IMMEDIATE` (`app.db.transaction`) : le verrou d'écriture est pris dès l'ouverture, donc deux demandes concurrentes sont sérialisées ; la seconde attend (jusqu'à 5 secondes) puis voit la réservation de la première et reçoit `409`.
+- Le déclencheur `booking_resource_no_overlap` (migration 0001) reste le dernier rempart : son erreur `sqlite3.IntegrityError` (`booking_overlap`) est traduite en `409 booking_conflict`, jamais en `500`. Toute autre erreur annule la transaction entière et renvoie `500 internal_error`.
+- La note n'est jamais journalisée. Seuls l'identifiant de la réservation, celui de l'auteur et le nombre de ressources le sont après une création.
+
 ### Points d'extension
 
-`create_app` appelle, après avoir inclus les routeurs de l'API, `app.bookings.register(app)` puis `app.web.register(app)`. Ces deux fonctions n'enregistrent aucune route pour l'instant ; les sessions 07 (réservations) et 06 (interface) y ajoutent les leurs sans modifier `app/main.py`.
+`create_app` appelle, après avoir inclus les routeurs de l'API, `app.bookings.register(app)` puis `app.web.register(app)`. `app.bookings.register` enregistre `POST /api/v1/bookings` (session 07) ; `app.web.register` reçoit les pages de l'interface (session 06). Aucune des deux ne modifie `app/main.py`.
