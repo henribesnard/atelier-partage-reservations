@@ -2,7 +2,7 @@
 
 ## État à la fin de la session
 
-Terminée. Les critères 1 à 9 sont vérifiés par des tests automatisés (170 tests, tous verts en local sous Python 3.12.16). Le critère 10 dépend de la CI de la pull request : son état est relevé dans la pull request et dans le compte rendu.
+Terminée. Les dix critères sont atteints : 170 tests verts en local (Python 3.12.16) et en CI (pull request n° 4).
 
 ## Ce qui a été fait
 
@@ -31,7 +31,7 @@ Terminée. Les critères 1 à 9 sont vérifiés par des tests automatisés (170 
 | 7 | oui | `test_require_admin_rejects_member_whatever_the_body` (8 corps, dont un JSON mal formé et un corps qui se dit administrateur), `test_require_admin_accepts_admin_and_still_validates` |
 | 8 | oui | `test_logs_contain_no_password_nor_cookie` (`caplog` au niveau DEBUG ; mots de passe juste et faux, cookie et jeton anti-CSRF absents) |
 | 9 | oui | `test_logged_in_fixtures` (3 fixtures), `test_fixtures_have_distinct_sessions` |
-| 10 | voir la PR | `python -m pytest` : 170 réussis en local, `tests/test_specification.py` vert ; CI et artefact `junit` relevés sur la pull request |
+| 10 | oui | `python -m pytest` : 170 réussis en local, `tests/test_specification.py` vert ; CI « Tests Python 3.12 » `success` sur `d839301` (PR n° 4, API check-runs). L'étape de publication `junit` (`if-no-files-found: error`) fait partie du job réussi ; l'artefact lui-même n'a pas pu être consulté depuis le conteneur |
 
 ## Écarts par rapport au prompt de session
 
@@ -41,6 +41,7 @@ Terminée. Les critères 1 à 9 sont vérifiés par des tests automatisés (170 
 
 ## Non vérifié / hypothèses
 
+- La présence de l'artefact `junit` : son domaine de téléchargement n'est pas joignable depuis le conteneur. Le job de CI, qui échoue si le fichier manque, est vert.
 - Sur un vrai serveur, le parcours a été essayé avec un client Python (httpx) et non avec `curl` : le proxy du conteneur intercepte `curl` vers `127.0.0.1`. La CI n'exécute pas ce parcours sur serveur.
 
 ## Problèmes rencontrés
