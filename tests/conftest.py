@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.config import DB_PATH_ENV
@@ -57,4 +58,87 @@ def client(db_path: Path) -> Iterator[TestClient]:
     from app.main import create_app
 
     with TestClient(create_app()) as test_client:
+        yield test_client
+
+
+# --- Authentification (session 03) ----------------------------------------
+
+# Mots de passe fictifs des comptes de démonstration (documentés dans le
+# README) : ils n'apparaissent que dans le README et les tests.
+DEMO_PASSWORDS: dict[str, str] = {
+    "membre1": "plume-orange-17",
+    "membre2": "galet-bleu-42",
+    "admin": "phare-vert-93",
+}
+
+
+class MutableClock:
+    """Horloge injectée que les tests avancent à la main."""
+
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, delta: timedelta) -> None:
+        self.now = self.now + delta
+
+
+@pytest.fixture
+def app_clock() -> MutableClock:
+    """Horloge de l'application de test, partant de ``FIXED_NOW``."""
+    return MutableClock(FIXED_NOW)
+
+
+@pytest.fixture
+def auth_app(db_path: Path, app_clock: MutableClock) -> FastAPI:
+    """Application neuve dont les sessions suivent ``app_clock``."""
+    from app.main import create_app
+
+    return create_app(clock=app_clock)
+
+
+def login_client(test_client: TestClient, login: str) -> TestClient:
+    """Connecte ``test_client`` avec un compte de démonstration.
+
+    Le cookie de session est conservé par le client et l'en-tête
+    ``X-CSRF-Token`` est ajouté à toutes ses requêtes suivantes.
+    """
+    response = test_client.post(
+        "/api/v1/auth/login",
+        json={"login": login, "password": DEMO_PASSWORDS[login]},
+    )
+    assert response.status_code == 200, response.text
+    test_client.headers["X-CSRF-Token"] = response.json()["csrf_token"]
+    return test_client
+
+
+def _logged_in_client(application: FastAPI, login: str) -> Iterator[TestClient]:
+    with TestClient(application) as test_client:
+        yield login_client(test_client, login)
+
+
+@pytest.fixture
+def member_client(auth_app: FastAPI) -> Iterator[TestClient]:
+    """Client connecté en tant que ``membre1`` (rôle membre)."""
+    yield from _logged_in_client(auth_app, "membre1")
+
+
+@pytest.fixture
+def other_member_client(auth_app: FastAPI) -> Iterator[TestClient]:
+    """Client connecté en tant que ``membre2`` (autre membre)."""
+    yield from _logged_in_client(auth_app, "membre2")
+
+
+@pytest.fixture
+def admin_client(auth_app: FastAPI) -> Iterator[TestClient]:
+    """Client connecté en tant que ``admin`` (rôle administrateur)."""
+    yield from _logged_in_client(auth_app, "admin")
+
+
+@pytest.fixture
+def anonymous_client(auth_app: FastAPI) -> Iterator[TestClient]:
+    """Client sans session sur la même application que les clients connectés."""
+    with TestClient(auth_app) as test_client:
         yield test_client
