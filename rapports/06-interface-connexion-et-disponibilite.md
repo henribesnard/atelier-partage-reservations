@@ -2,9 +2,7 @@
 
 ## État à la fin de la session
 
-**Bloquée** sur un seul point : l'interface est livrée et testée, mais un test d'une session précédente, hors des zones de cette session, fige le comportement que la session doit changer. `tests/test_extension_points.py::test_default_register_adds_no_route[web]` exige que `app.web.register` n'ajoute **aucune** route, alors que la session 06 doit justement y enregistrer `/`, `/connexion`, `/disponibilite` et `/static`. La suite donne donc `1 failed, 396 passed` ; ce test n'a été ni modifié, ni ignoré, ni contourné.
-
-Le fichier de session indique « Aucun test existant ne fige ce comportement » : ce test (posé en session 05 pour le point d'extension encore vide) le fige pourtant. Besoin humain déclaré : autoriser `tests/test_extension_points.py` pour cette session, afin de restreindre ce test paramétré au seul module `bookings` (ou de remplacer le cas `web` par une vérification des routes de la session 06).
+**Terminée** (passe n° 2). La passe n° 1 était bloquée par `tests/test_extension_points.py::test_default_register_adds_no_route[web]`, qui exigeait que `app.web.register` n'ajoute aucune route. Le porteur a autorisé ce fichier pour cette session (décision `decisions/2026-12-24-tests-test-extension-points-py-test-default-register-adds-no.md`, option A) : seul le cas `web` est adapté, le cas `bookings` garde son contrôle. `origin/main` (qui ne contenait que la décision) a été fusionné dans la branche sans rebase. `python -m pytest` : `398 passed`.
 
 ## Ce qui a été fait
 
@@ -14,7 +12,8 @@ Le fichier de session indique « Aucun test existant ne fige ce comportement » 
 - `app/static/disponibilite.html` / `disponibilite.js` : filtres type (toutes, salles, équipements) et période (dates de début et de fin, 31 jours inclus au plus, contrôlés avant l'appel puis par l'API) ; pour chaque ressource et chaque jour, liste des demi-heures de 08 h 00 à 22 h 00 avec « Libre » ou « Occupé » (jour repliable `<details>`, ouvert si un seul jour) ; états chargement, liste vide, erreur réseau, session expirée.
 - `app/static/commun.css` : mise en page fluide, aucune `width`/`min-width` au-delà de 390 px, focus visible (`:focus-visible`, contour de 3 px), créneaux en grille qui passe à la ligne, jamais de défilement horizontal.
 - `README.md` : section « Interface » (adresse `http://127.0.0.1:8000/`, écrans Connexion et Disponibilité, déconnexion).
-- `tests/test_pages_connexion_disponibilite.py` : 46 tests (client de test FastAPI, `html.parser`, lecture des fichiers statiques). Ils ne figent ni la liste complète de `app/static/` ni le contenu exact de la navigation.
+- `tests/test_extension_points.py` (autorisé par la décision du porteur) : `test_default_register_adds_no_route` garde son nom et ses deux cas. Cas `bookings` inchangé (aucune route ajoutée). Cas `web` : `register` renvoie `None`, conserve les routes existantes dans l'ordre, ajoute au moins `/`, `/connexion`, `/disponibilite` et `/static`, rien sous `/api` ni `/api/v1`, et aucun montage à la racine. Nouveau test `test_web_register_does_not_mask_api_routes` : dans `create_app()`, les routes de l'interface viennent après tous les routeurs de l'API, `/api/v1/health` répond et une route `/api/v1` inconnue rend un `404` JSON. Aucun test supprimé, ignoré ni affaibli.
+- `tests/test_pages_connexion_disponibilite.py` : 47 tests (client de test FastAPI, `html.parser`, lecture des fichiers statiques). Ils ne figent ni la liste complète de `app/static/` ni le contenu exact de la navigation.
 
 ## Critères d'acceptation
 
@@ -29,28 +28,29 @@ Le fichier de session indique « Aucun test existant ne fige ce comportement » 
 | 7 | oui | `test_no_html_injection_api_in_scripts` (4 cas), `test_no_html_injection_api_in_pages` |
 | 8 | oui | `test_no_css_width_beyond_390px` (+ `test_css_width_checker_detects_violations`), `test_availability_rendered_as_list_not_table` |
 | 9 | oui | `test_logout_script_posts_with_csrf_then_shows_login`, `test_logout_api_requires_csrf_and_closes_session`, `test_readme_describes_interface` ; serveur réel : déconnexion sans jeton `403`, avec jeton `204`, puis `/auth/me` `401` |
-| 10 | non | `python -m pytest` : `1 failed, 396 passed` ; l'échec est `tests/test_extension_points.py::test_default_register_adds_no_route[web]`, hors zones (voir « État »). `tests/test_specification.py` reste vert ; rapport poussé |
+| 10 | oui | `python -m pytest` : `398 passed` (dont `tests/test_specification.py` et les deux cas de `test_default_register_adds_no_route`) ; CI GitHub lue par l'API des check-runs ; artefact `junit` publié par la CI existante, non téléchargeable depuis le conteneur ; rapport poussé |
 
 ## Écarts par rapport au prompt de session
 
-- Critère 10 non atteint pour la raison exposée ci-dessus ; aucun fichier hors zones n'a été touché.
+- `tests/test_extension_points.py` modifié hors des zones du plan, sur autorisation explicite du porteur (option A) et dans la seule mesure qu'elle prévoit.
 - Ajouts de sécurité sans effet fonctionnel : en-têtes `Content-Security-Policy`, `nosniff`, `no-referrer` et `no-store` sur les pages.
 
 ## Non vérifié / hypothèses
 
 - Exécution réelle de `commun.js`, `connexion.js` et `disponibilite.js` dans un navigateur (redirections, zone `aria-live`, rendu des créneaux) : non vérifiée, aucun navigateur ni Node (Q7) ; seule la syntaxe a été contrôlée avec l'analyseur `esprima` installé hors du dépôt. Vérification prévue au jalon H01.
 - Rendu à 390 px et parcours au clavier : non vérifiés visuellement ; seules les règles CSS et le HTML sont contrôlés par les tests (jalon H01).
-- Exécution de la CI sur GitHub (artefact `junit`) : résultat lu par l'API des check-runs ; elle est attendue rouge tant que le test hors zones n'est pas adapté.
+- Présence de l'artefact `junit` de la CI : non vérifiée directement (domaine des artefacts non joignable) ; seul l'état des check-runs est lu par l'API.
 
 Hypothèses : la période choisie va du jour de début 08 h 00 au jour de fin 22 h 00 (heure de Paris), 31 jours inclus au plus ; un visiteur jamais connecté qui ouvre `/disponibilite` est renvoyé vers `/connexion` sans avis d'expiration.
 
 ## Problèmes rencontrés
 
-- Test hors zones qui fige l'ancien comportement de `app.web.register` (voir « État »).
+- Passe n° 1 : test hors zones qui figeait l'ancien comportement de `app.web.register` ; levé par la décision du porteur.
+- Passe n° 2 : avec la version de FastAPI installée, `app.routes` présente les routeurs inclus comme des objets sans attribut `path` ; le test d'ordre compare donc `create_app()` avec et sans `web.register` plutôt que de lire les chemins `/api/v1`.
 - Vérification manuelle : le proxy de sortie du conteneur intercepte `curl` vers `127.0.0.1` ; le contrôle du serveur réel a été fait avec `urllib` sans proxy.
 
 ## Prochaine étape
 
-Après autorisation de `tests/test_extension_points.py`, restreindre `test_default_register_adds_no_route` au module `bookings` (le cas `web` est couvert par les tests de la session 06), relancer la suite et la CI, puis passer à la recette et au jalon H01.
+Recette de la session 06, puis jalon H01 (rendu navigateur, 390 px, clavier).
 
 Suites proposées (hors périmètre) : lien vers « Nouvelle réservation » et « Mes réservations » dans la navigation (09), administration (10), redirection automatique d'un utilisateur déjà connecté qui ouvre `/connexion`.
