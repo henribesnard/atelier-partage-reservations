@@ -28,6 +28,19 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Vérification : `http://127.0.0.1:8000/api/v1/health` renvoie `{"status": "ok"}`.
 
+## Interface
+
+Une fois le serveur lancé, ouvrez `http://127.0.0.1:8000/` dans un navigateur du même poste : l'adresse redirige vers l'écran de connexion. L'interface est en HTML, CSS et JavaScript servis tels quels (dossier `app/static/`), sans compilation ni ressource externe.
+
+### Écrans disponibles
+
+- **Connexion** (`/connexion`) : identifiant et mot de passe d'un compte de démonstration (voir ci-dessous). Après une connexion réussie, l'écran Disponibilité s'affiche. En cas d'échec, un message neutre (« Identifiant ou mot de passe incorrect. ») s'affiche sans préciser lequel des deux est faux. Si la session a expiré, l'écran l'indique.
+- **Disponibilité** (`/disponibilite`) : filtre par type (toutes les ressources, salles ou équipements) et par période (date de début et date de fin, 31 jours au plus ; par défaut, la journée en cours). Pour chaque ressource active et chaque jour, la page liste les demi-heures de 08 h 00 à 22 h 00, heure de Paris, avec la mention « Libre » ou « Occupé ». Le nom du réservant et la note ne sont jamais affichés. Les états chargement, liste vide, erreur réseau et session expirée ont chacun leur message.
+
+La barre de navigation des écrans connectés affiche le nom de l'utilisateur et un bouton **Se déconnecter**, qui ferme la session côté serveur (`POST /api/v1/auth/logout`) puis revient à l'écran de connexion. Sans session valide, ou si la session expire (8 heures sans activité), toute page connectée renvoie vers `/connexion`.
+
+Les pages sont servies sans session mais ne contiennent aucune donnée : c'est l'API qui contrôle la session, le rôle et le jeton anti-CSRF à chaque appel.
+
 ## Configuration
 
 | Variable | Rôle | Défaut |

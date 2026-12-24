@@ -1,0 +1,306 @@
+/*
+ * Atelier partagé – fonctions communes de l'interface.
+ *
+ * - Appels d'API : fetch avec credentials 'same-origin' ; les méthodes qui
+ *   modifient l'état portent l'en-tête X-CSRF-Token, obtenu par
+ *   GET /api/v1/auth/me.
+ * - Une réponse 401 renvoie vers /connexion ; une erreur réseau est
+ *   signalée sans être présentée comme un succès.
+ * - Dates et heures en français, fuseau Europe/Paris (Intl.DateTimeFormat).
+ * - Le texte est toujours écrit avec textContent, jamais interprété comme HTML.
+ */
+(function () {
+  'use strict';
+
+  var API = '/api/v1';
+  var CSRF_HEADER = 'X-CSRF-Token';
+  var TIME_ZONE = 'Europe/Paris';
+  var LOGIN_PAGE = '/connexion';
+  var EXPIRED_LOGIN_PAGE = '/connexion?session=expiree';
+
+  var MESSAGES = {
+    network: 'Impossible de joindre le serveur. Vérifiez qu\'il est lancé, puis réessayez.',
+    sessionExpired: 'Votre session a expiré. Reconnectez-vous pour continuer.',
+    redirecting: 'Session expirée : retour à la page de connexion…',
+    unexpected: 'Une erreur inattendue est survenue. Réessayez plus tard.',
+    logoutFailed: 'La déconnexion a échoué. Réessayez.'
+  };
+
+  var csrfToken = null;
+
+  /* Erreur d'appel : kind vaut 'network', 'session' ou 'api'. */
+  function ApiCallError(kind, message, status, code) {
+    this.name = 'ApiCallError';
+    this.kind = kind;
+    this.message = message;
+    this.status = status || 0;
+    this.code = code || '';
+  }
+  ApiCallError.prototype = Object.create(Error.prototype);
+  ApiCallError.prototype.constructor = ApiCallError;
+
+  function setText(element, text) {
+    if (element) {
+      element.textContent = text === undefined || text === null ? '' : String(text);
+    }
+  }
+
+  function createElement(tagName, text, className) {
+    var element = document.createElement(tagName);
+    if (text !== undefined && text !== null) {
+      element.textContent = String(text);
+    }
+    if (className) {
+      element.className = className;
+    }
+    return element;
+  }
+
+  function clearElement(element) {
+    while (element && element.firstChild) {
+      element.removeChild(element.firstChild);
+    }
+  }
+
+  function goTo(path) {
+    window.location.assign(path);
+  }
+
+  function redirectToLogin(expired) {
+    csrfToken = null;
+    goTo(expired ? EXPIRED_LOGIN_PAGE : LOGIN_PAGE);
+  }
+
+  function readJson(response) {
+    return response.text().then(function (text) {
+      if (!text) {
+        return null;
+      }
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        return null;
+      }
+    });
+  }
+
+  function errorFromBody(status, body) {
+    var erreur = body && body.erreur ? body.erreur : null;
+    var message = erreur && typeof erreur.message === 'string' ? erreur.message : MESSAGES.unexpected;
+    var code = erreur && typeof erreur.code === 'string' ? erreur.code : '';
+    return new ApiCallError(status === 401 ? 'session' : 'api', message, status, code);
+  }
+
+  /*
+   * Appel brut de l'API. options : method, body (objet envoyé en JSON),
+   * csrf (jeton à joindre), redirectOn401 (true par défaut).
+   * Résout avec le corps JSON (null pour 204) ; rejette avec ApiCallError.
+   */
+  function request(path, options) {
+    options = options || {};
+    var method = (options.method || 'GET').toUpperCase();
+    var headers = { 'Accept': 'application/json' };
+    var init = { method: method, credentials: 'same-origin', headers: headers };
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
+    }
+    if (options.csrf) {
+      headers[CSRF_HEADER] = options.csrf;
+    }
+    var redirectOn401 = options.redirectOn401 !== false;
+
+    return fetch(API + path, init).then(
+      function (response) {
+        return readJson(response).then(function (body) {
+          if (response.ok) {
+            return body;
+          }
+          var error = errorFromBody(response.status, body);
+          if (response.status === 401 && redirectOn401) {
+            redirectToLogin(options.expiredOn401 !== false);
+          }
+          throw error;
+        });
+      },
+      function () {
+        throw new ApiCallError('network', MESSAGES.network);
+      }
+    );
+  }
+
+  /* Utilisateur connecté ; mémorise le jeton anti-CSRF de la session. */
+  function fetchCurrentUser(options) {
+    return request('/auth/me', options).then(function (body) {
+      csrfToken = body && body.csrf_token ? body.csrf_token : null;
+      return body ? body.user : null;
+    });
+  }
+
+  function getCsrfToken() {
+    if (csrfToken) {
+      return Promise.resolve(csrfToken);
+    }
+    return fetchCurrentUser().then(function () {
+      return csrfToken;
+    });
+  }
+
+  /*
+   * Appel de l'API par une page connectée : GET sans jeton ; toute autre
+   * méthode porte X-CSRF-Token. Une réponse 401 renvoie vers /connexion.
+   */
+  function api(path, options) {
+    options = options || {};
+    var method = (options.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') {
+      return request(path, options);
+    }
+    return getCsrfToken().then(function (token) {
+      var withToken = {};
+      for (var key in options) {
+        if (Object.prototype.hasOwnProperty.call(options, key)) {
+          withToken[key] = options[key];
+        }
+      }
+      withToken.csrf = token;
+      return request(path, withToken);
+    });
+  }
+
+  /* Déconnexion : POST /api/v1/auth/logout avec X-CSRF-Token, puis /connexion. */
+  function logout() {
+    return api('/auth/logout', { method: 'POST', redirectOn401: false }).then(
+      function () {
+        redirectToLogin(false);
+      },
+      function (error) {
+        if (error.kind === 'session') {
+          // Session déjà terminée : rien à fermer côté serveur.
+          redirectToLogin(false);
+          return;
+        }
+        throw error;
+      }
+    );
+  }
+
+  /* --- Dates et heures (français, Europe/Paris) ----------------------- */
+
+  var dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+  var timeFormatter = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  });
+  var partsFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  });
+
+  function toDate(value) {
+    return value instanceof Date ? value : new Date(value);
+  }
+
+  /* « lundi 3 juin 2030 » */
+  function formatDate(value) {
+    return dateFormatter.format(toDate(value));
+  }
+
+  /* « 08 h 00 » */
+  function formatTime(value) {
+    var parts = parisParts(toDate(value));
+    return parts.hour + ' h ' + parts.minute;
+  }
+
+  /* « lundi 3 juin 2030 à 08 h 00 » */
+  function formatDateTime(value) {
+    return formatDate(value) + ' à ' + formatTime(value);
+  }
+
+  /* Date et heure de Paris d'un instant : chaînes à deux chiffres. */
+  function parisParts(date) {
+    var result = {};
+    partsFormatter.formatToParts(date).forEach(function (part) {
+      if (part.type !== 'literal') {
+        result[part.type] = part.value;
+      }
+    });
+    if (result.hour === '24') {
+      result.hour = '00';
+    }
+    return {
+      year: result.year,
+      month: result.month,
+      day: result.day,
+      hour: result.hour,
+      minute: result.minute
+    };
+  }
+
+  /* Date du jour à Paris, au format AAAA-MM-JJ (champ <input type="date">). */
+  function todayInParis(now) {
+    var parts = parisParts(now || new Date());
+    return parts.year + '-' + parts.month + '-' + parts.day;
+  }
+
+  /* --- Navigation commune -------------------------------------------- */
+
+  /*
+   * Branche la navigation d'une page connectée : nom de l'utilisateur et
+   * bouton de déconnexion. statusElement reçoit les messages d'échec.
+   */
+  function initNavigation(user, statusElement) {
+    var userElement = document.getElementById('utilisateur');
+    if (user) {
+      setText(userElement, 'Connecté : ' + user.display_name);
+    }
+    var button = document.getElementById('deconnexion');
+    if (!button) {
+      return;
+    }
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      logout().catch(function (error) {
+        button.disabled = false;
+        setText(statusElement, error.kind === 'network' ? MESSAGES.network : MESSAGES.logoutFailed);
+      });
+    });
+  }
+
+  window.Atelier = {
+    API: API,
+    CSRF_HEADER: CSRF_HEADER,
+    TIME_ZONE: TIME_ZONE,
+    MESSAGES: MESSAGES,
+    ApiCallError: ApiCallError,
+    setText: setText,
+    createElement: createElement,
+    clearElement: clearElement,
+    goTo: goTo,
+    redirectToLogin: redirectToLogin,
+    request: request,
+    api: api,
+    fetchCurrentUser: fetchCurrentUser,
+    getCsrfToken: getCsrfToken,
+    logout: logout,
+    formatDate: formatDate,
+    formatTime: formatTime,
+    formatDateTime: formatDateTime,
+    parisParts: parisParts,
+    todayInParis: todayInParis,
+    initNavigation: initNavigation
+  };
+})();

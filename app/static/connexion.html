@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion – Atelier partagé</title>
+  <link rel="stylesheet" href="/static/commun.css">
+</head>
+<body>
+  <header class="entete">
+    <p class="marque">Atelier partagé</p>
+  </header>
+  <main id="contenu" class="page page-etroite">
+    <h1>Connexion</h1>
+    <p id="session-expiree" class="message message-info" role="status" hidden>Votre session a expiré. Reconnectez-vous pour continuer.</p>
+    <form id="formulaire-connexion" class="formulaire" novalidate>
+      <div class="champ">
+        <label for="identifiant">Identifiant</label>
+        <input id="identifiant" name="login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="champ">
+        <label for="mot-de-passe">Mot de passe</label>
+        <input id="mot-de-passe" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button id="bouton-connexion" type="submit" class="bouton bouton-principal">Se connecter</button>
+    </form>
+    <p id="message-connexion" class="message message-erreur" aria-live="assertive" role="alert"></p>
+    <p class="aide">Application locale de démonstration : les comptes fictifs sont décrits dans le README.</p>
+  </main>
+  <script src="/static/commun.js"></script>
+  <script src="/static/connexion.js"></script>
+</body>
+</html>
