@@ -39,8 +39,9 @@ Une fois le serveur lancé, ouvrez `http://127.0.0.1:8000/` dans un navigateur d
 
 - **Nouvelle réservation** (`/nouvelle-reservation`) : voir « Parcours membre » ci-dessous.
 - **Mes réservations** (`/mes-reservations`) : voir « Parcours membre » ci-dessous.
+- **Administration** (`/administration`) : voir « Parcours administrateur » ci-dessous.
 
-La barre de navigation des écrans connectés donne accès à **Disponibilité**, **Nouvelle réservation** et **Mes réservations**, affiche le nom de l'utilisateur et un bouton **Se déconnecter**, qui ferme la session côté serveur (`POST /api/v1/auth/logout`) puis revient à l'écran de connexion. Sans session valide, ou si la session expire (8 heures sans activité), toute page connectée renvoie vers `/connexion`.
+La barre de navigation des écrans connectés donne accès à **Disponibilité**, **Nouvelle réservation** et **Mes réservations** (plus **Administration** pour un compte administrateur), affiche le nom de l'utilisateur et un bouton **Se déconnecter**, qui ferme la session côté serveur (`POST /api/v1/auth/logout`) puis revient à l'écran de connexion. Sans session valide, ou si la session expire (8 heures sans activité), toute page connectée renvoie vers `/connexion`.
 
 ### Parcours membre
 
@@ -49,6 +50,18 @@ La barre de navigation des écrans connectés donne accès à **Disponibilité**
 3. **Confirmer** : seul le bouton **Confirmer la réservation** du résumé enregistre la réservation (`POST /api/v1/bookings`). En cas de succès, un message le confirme avec un lien **Voir mes réservations**. Si une ressource est déjà prise sur ce créneau, la page cite seulement les ressources indisponibles, sans rien dire des autres réservations, et rien n'est enregistré (la demande porte sur toutes les ressources ou sur aucune).
 4. **Consulter** (`/mes-reservations`) : vos réservations sont réparties entre **À venir** (réservations confirmées non terminées) et **Historique** (réservations terminées ou annulées, la plus récente d'abord). Chaque réservation indique son état en toutes lettres : **Confirmée**, **En cours**, **Terminée** ou **Annulée**. Un administrateur n'y voit que les réservations dont il est l'auteur.
 5. **Annuler** : le bouton **Annuler la réservation** n'apparaît que pour une réservation confirmée qui n'a pas commencé. Il demande une confirmation, puis affiche soit « Réservation annulée », soit le message d'erreur renvoyé par l'API (par exemple si la réservation a commencé entre-temps). L'annulation conserve la réservation dans l'historique et libère le créneau.
+
+### Parcours administrateur
+
+Connectez-vous avec le compte fictif `admin` : le lien **Administration** apparaît alors dans la barre de navigation. Il n'est affiché que si `GET /api/v1/auth/me` renvoie le rôle `administrateur` ; ce n'est pas une protection : l'API refuse elle-même (`403`) à un membre la liste des ressources archivées, la création et l'archivage, même appelés sans l'interface. Un membre qui ouvre `/administration` voit seulement « Accès réservé aux administrateurs » : la page n'affiche ni ne demande aucune donnée.
+
+1. **Consulter les réservations** : la section « Réservations de l'atelier » liste les réservations de tous les membres, avec le nom affiché de leur auteur, leurs ressources, leur note et leur état (**Confirmée**, **En cours**, **Terminée** ou **Annulée**, avec la date et l'auteur de l'annulation). Filtres : ressource (les ressources archivées sont proposées, avec la mention « archivée »), période (date de début et date de fin, 31 jours au plus ; laissez les deux dates vides pour tout afficher) et état (confirmées ou annulées), puis **Afficher**. Les réservations sont triées par début et présentées 100 par page, avec **Page précédente** et **Page suivante**.
+2. **Annuler une réservation** : chaque réservation confirmée, commencée ou non, propose **Annuler la réservation**. Une boîte de confirmation rappelle l'auteur et le créneau ; seul **Confirmer l'annulation** envoie la demande, **Garder la réservation** ou la touche Échap referment la boîte sans rien changer. Le résultat de l'API est affiché tel quel : « Réservation annulée », ou « Annulation impossible : » suivi du message de l'API (par exemple si la réservation était déjà annulée, `409`). La réservation reste dans l'historique.
+3. **Créer une ressource** : choisissez le type (salle ou équipement), le nom (obligatoire, 100 caractères au plus), la description (1 000 caractères au plus), la capacité indicative facultative (nombre entier) et, pour une salle seulement, les informations d'usage (500 caractères au plus), puis **Créer la ressource**. Si l'API refuse la demande (`400`), son message s'affiche sous le formulaire avec les champs concernés.
+4. **Archiver une ressource** : la section « Ressources » liste toutes les ressources, actives et archivées. **Archiver** ouvre une boîte de confirmation qui nomme la ressource ; seul **Confirmer l'archivage** l'archive (`POST /api/v1/resources/{id}/archive`), **Ne pas archiver** ou Échap referment la boîte. Une ressource archivée n'est plus proposée à la réservation ; l'archivage ne peut pas être défait dans cette version et l'interface ne propose aucun effacement définitif.
+5. **Historique d'une ressource** : **Voir ses réservations**, sur chaque ressource (archivée ou non), applique le filtre de cette ressource à la liste des réservations.
+
+Les boîtes de confirmation sont des éléments `<dialog>` : le focus y est placé à l'ouverture, Échap les ferme et le focus revient ensuite au bouton d'origine.
 
 Chaque écran annonce ses états (chargement, liste vide, conflit, erreur réseau, succès) par un texte français dans une zone lue par les lecteurs d'écran. L'état « En cours » ou « Terminée » se déduit de l'heure de l'ordinateur ; c'est toujours le serveur qui décide si une annulation est encore possible.
 
