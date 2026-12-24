@@ -1,0 +1,27 @@
+projet: "Atelier partagé – réservations"
+phases:
+  - code: "A"
+    titre: "Socle"
+    objectif: "l'application démarre depuis un clone neuf, la base locale et les comptes de démonstration existent, la connexion est protégée."
+  - code: "B"
+    titre: "Première tranche démontrable"
+    objectif: "catalogue et disponibilité consultables par API et dans le navigateur, avant la revue du porteur (H01)."
+  - code: "C"
+    titre: "Réservations par API"
+    objectif: "création atomique, consultation et annulation des réservations, sûres face aux demandes concurrentes."
+  - code: "D"
+    titre: "Parcours complets"
+    objectif: "parcours membre et administrateur assemblés dans le navigateur, après la levée de H01."
+  - code: "E"
+    titre: "Livraison"
+    objectif: "tests d'acceptation de bout en bout, traçabilité et documentation finale de la v1."
+jalons:
+  - code: H01
+    objet: "Revue du catalogue et des rôles : après la session 06, le porteur vérifie dans le navigateur les ressources fictives, les deux rôles (membre et administrateur), les limites de l'installation locale, et l'usage au clavier et à 390 px ; les sessions 09 et 10 attendent sa levée."
+suites:
+  - "Gestion des comptes membres par l'administrateur (création, désactivation, changement de mot de passe) : hors v1 (Q8)."
+  - "Réservation de plusieurs créneaux consécutifs en une demande : exclue de la v1 par décision du porteur (Q2)."
+  - "Modification d'une réservation existante et désarchivage ou modification d'une ressource."
+  - "Tests d'interface automatisés dans un vrai navigateur (clavier, 390 px), aujourd'hui vérifiés à la main au jalon H01 et en recette."
+  - "Purge des sessions expirées de la table `user_session`."
+  - "Éléments du § 10 de la spécification (réservations récurrentes, notifications, calendrier externe, déploiement public, plusieurs ateliers…) à réexaminer après la livraison."
