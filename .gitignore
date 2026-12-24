@@ -1,0 +1,12 @@
+# Environnements et caches Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Base SQLite locale
+data/
+
+# Rapports de tests
+junit.xml
+junit/
