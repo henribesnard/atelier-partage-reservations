@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nouvelle réservation – Atelier partagé</title>
+  <link rel="stylesheet" href="/static/commun.css">
+</head>
+<body>
+  <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+  <header class="entete">
+    <p class="marque">Atelier partagé</p>
+    <nav class="navigation" aria-label="Navigation principale">
+      <ul class="navigation-liens">
+        <li><a href="/disponibilite">Disponibilité</a></li>
+        <li><a href="/nouvelle-reservation" aria-current="page">Nouvelle réservation</a></li>
+        <li><a href="/mes-reservations">Mes réservations</a></li>
+      </ul>
+      <p id="utilisateur" class="utilisateur"></p>
+      <button id="deconnexion" type="button" class="bouton">Se déconnecter</button>
+    </nav>
+  </header>
+  <main id="contenu" class="page page-moyenne" tabindex="-1">
+    <h1>Nouvelle réservation</h1>
+    <p class="aide">Une réservation dure 30 minutes, entre 08 h 00 et 22 h 00, heure de Paris. Elle peut porter sur une à dix ressources à la fois.</p>
+    <form id="formulaire-reservation" class="formulaire" novalidate>
+      <fieldset id="choix-ressources" class="groupe">
+        <legend>Ressources à réserver</legend>
+        <ul id="liste-choix" class="liste-choix" aria-label="Ressources actives"></ul>
+      </fieldset>
+      <div class="champ">
+        <label for="date-reservation">Date</label>
+        <input id="date-reservation" name="date" type="date" required>
+      </div>
+      <div class="champ">
+        <label for="heure-debut">Heure de début (créneau de 30 minutes)</label>
+        <select id="heure-debut" name="debut" required>
+          <option value="08:00">08 h 00</option>
+          <option value="08:30">08 h 30</option>
+          <option value="09:00">09 h 00</option>
+          <option value="09:30">09 h 30</option>
+          <option value="10:00">10 h 00</option>
+          <option value="10:30">10 h 30</option>
+          <option value="11:00">11 h 00</option>
+          <option value="11:30">11 h 30</option>
+          <option value="12:00">12 h 00</option>
+          <option value="12:30">12 h 30</option>
+          <option value="13:00">13 h 00</option>
+          <option value="13:30">13 h 30</option>
+          <option value="14:00">14 h 00</option>
+          <option value="14:30">14 h 30</option>
+          <option value="15:00">15 h 00</option>
+          <option value="15:30">15 h 30</option>
+          <option value="16:00">16 h 00</option>
+          <option value="16:30">16 h 30</option>
+          <option value="17:00">17 h 00</option>
+          <option value="17:30">17 h 30</option>
+          <option value="18:00">18 h 00</option>
+          <option value="18:30">18 h 30</option>
+          <option value="19:00">19 h 00</option>
+          <option value="19:30">19 h 30</option>
+          <option value="20:00">20 h 00</option>
+          <option value="20:30">20 h 30</option>
+          <option value="21:00">21 h 00</option>
+          <option value="21:30">21 h 30</option>
+        </select>
+      </div>
+      <p class="fin-calculee">Fin : <output id="heure-fin" for="heure-debut" aria-live="polite">08 h 30</output></p>
+      <div class="champ">
+        <label for="note-reservation">Note (facultative, 500 caractères au plus)</label>
+        <textarea id="note-reservation" name="note" rows="3" maxlength="500" aria-describedby="aide-note"></textarea>
+        <p id="aide-note" class="aide">La note n'est visible que par vous et l'administration.</p>
+      </div>
+      <button id="bouton-verifier" type="submit" class="bouton bouton-principal">Vérifier la réservation</button>
+    </form>
+    <section id="resume" class="resume" aria-labelledby="titre-resume" tabindex="-1" hidden>
+      <h2 id="titre-resume">Résumé de la réservation</h2>
+      <dl class="resume-liste">
+        <dt>Ressources</dt>
+        <dd><ul id="resume-ressources" class="resume-ressources"></ul></dd>
+        <dt>Date</dt>
+        <dd id="resume-date"></dd>
+        <dt>Heures</dt>
+        <dd id="resume-heures"></dd>
+        <dt>Note</dt>
+        <dd id="resume-note"></dd>
+      </dl>
+      <div class="actions">
+        <button id="bouton-confirmer" type="button" class="bouton bouton-principal">Confirmer la réservation</button>
+        <button id="bouton-modifier" type="button" class="bouton">Modifier</button>
+      </div>
+    </section>
+    <p id="etat" class="message" role="status" aria-live="polite">Chargement des ressources…</p>
+    <p id="succes" class="message message-succes" hidden><a href="/mes-reservations">Voir mes réservations</a></p>
+  </main>
+  <script src="/static/commun.js"></script>
+  <script src="/static/nouvelle-reservation.js"></script>
+</body>
+</html>
