@@ -2,13 +2,15 @@
 
 ## État à la fin de la session
 
-**Bloquée**, avec un seul point en suspens. Toute la fonctionnalité est livrée et testée : 98 nouveaux tests, tous verts. Il reste un test d'une session précédente, hors des zones de cette session, qui fige le comportement que la session doit changer :
+**Terminée** (passe n° 2). La passe n° 1 était bloquée par `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]`, qui figeait un `register` sans route. Le porteur a autorisé ce fichier pour cette session (décision `decisions/2026-12-24-tests-test-extension-points-py-test-default-register-adds-no-2.md`, option A).
 
-- `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]` vérifie que `app.bookings.register(app)` **n'ajoute aucune route**. La session 07 doit justement y enregistrer `POST /api/v1/bookings` (« À faire », point 3). Ce test échoue donc, et `python -m pytest` n'est pas vert (critère 10).
+Passe n° 2 :
 
-Je n'ai ni modifié, ni contourné, ni affaibli ce test. Je n'ai pas non plus rendu `register` conditionnelle pour le satisfaire. Un besoin humain demande l'autorisation de mettre à jour ce fichier (voir plus bas).
+- `origin/main` fusionné dans la branche, sans rebase (commit `1f042f3`, qui apporte la session 06). Aucun conflit.
+- Seul le cas `bookings` de `test_default_register_adds_no_route` est adapté (commit `744efcc`). Le test garde son nom. Il vérifie maintenant que les routes existantes sont conservées dans le même ordre, qu'un seul élément est ajouté, que `POST /api/v1/bookings` est servie (`401` sans session, et non `404`), que `GET` sur ce chemin renvoie `405`, et que rien d'autre n'est servi (`/api/v1/route-inconnue` et `/` renvoient `404`). Le cas `web` et les autres tests du fichier sont inchangés. Aucun test n'est supprimé ni désactivé.
+- Contre-épreuve locale, non commitée : avec un `bookings.register` qui n'ajoute rien, le cas `bookings` échoue.
 
-Résultat local : `python -m pytest` → **447 passed, 1 failed** (l'échec ci-dessus) ; avant la session : 350 passed.
+Résultat local : `python -m pytest` → **496 passed**, 0 échec ; `tests/test_specification.py` → 3 passed ; `tests/test_bookings_concurrency.py` vert sur 3 exécutions consécutives.
 
 ## Ce qui a été fait
 
@@ -38,11 +40,11 @@ Résultat local : `python -m pytest` → **447 passed, 1 failed** (l'échec ci-d
 | 7 | oui | `test_two_concurrent_requests_give_one_201_and_one_409[0..19]` : 20 répétitions, `threading.Barrier`, deux connexions distinctes vérifiées ; 5 exécutions consécutives de la suite de concurrence vertes |
 | 8 | oui | `test_check_and_write_happen_in_one_begin_immediate_transaction` (trace SQL : un seul `BEGIN IMMEDIATE`, toutes les lectures et écritures avant `COMMIT`), `test_conflict_rolls_back_the_transaction`, `test_trigger_integrity_error_becomes_409` (contrôle applicatif neutralisé → déclencheur → `409`) |
 | 9 | oui | `test_without_session_returns_401`, `test_without_valid_csrf_token_returns_403[absent/vide/faux]`, `test_admin_books_for_himself_with_the_same_route`, `test_note_never_appears_in_logs` (`caplog` au niveau DEBUG, y compris après un `500` provoqué) |
-| 10 | **non** | `python -m pytest` → 447 passed, **1 failed** (`test_extension_points.py::test_default_register_adds_no_route[bookings]`, hors zones) ; `tests/test_specification.py` → 3 passed ; rapport poussé |
+| 10 | oui | `python -m pytest` → 496 passed (après fusion de `main` et adaptation autorisée de `test_extension_points.py`) ; `tests/test_specification.py` → 3 passed ; la CI publie `junit` (workflow inchangé) ; rapport poussé ; état de la CI sur le dernier commit : voir le compte rendu |
 
 ## Écarts par rapport au prompt de session
 
-- Le fichier de session dit qu'« aucun test existant ne fige ce comportement ». C'est inexact : `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]` le fige. Ce fichier n'est pas dans les zones de la session et n'a pas été modifié.
+- Le fichier de session dit qu'« aucun test existant ne fige ce comportement ». C'est inexact : `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]` le figeait. Passe n° 1 : fichier non modifié, besoin humain déclaré. Passe n° 2 : le porteur a autorisé ce fichier, et seul le cas `bookings` a été adapté.
 
 ## Non vérifié / hypothèses
 
@@ -61,4 +63,4 @@ Résultat local : `python -m pytest` → **447 passed, 1 failed** (l'échec ci-d
 
 ## Prochaine étape
 
-Le porteur autorise la mise à jour de `tests/test_extension_points.py` pour cette session. Le changement minimal serait de limiter `test_default_register_adds_no_route` au module `web` et de remplacer le cas `bookings` par une vérification que `register` enregistre `POST /api/v1/bookings`. Une passe de correction l'applique, puis la CI devient verte et la recette peut avoir lieu.
+Recette de la session 07 (`sessions/07-api-creation-de-reservation.recette.md`).
