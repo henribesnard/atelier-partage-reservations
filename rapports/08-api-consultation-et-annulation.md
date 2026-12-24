@@ -2,15 +2,11 @@
 
 ## État à la fin de la session
 
-**Bloquée** (passe n° 1). Les deux routes sont livrées, testées et documentées, mais trois tests existants de sessions précédentes figent l'absence de `GET /api/v1/bookings` (réponse `405` attendue) et l'ajout d'une seule route par `app.bookings.register`. Ces tests sont dans des fichiers hors des zones de la session : `tests/test_bookings_create.py` (session 07) et `tests/test_extension_points.py` (sessions 05 à 07). La CI reste rouge sur ces trois tests tant que leur adaptation n'est pas autorisée.
+**Terminée** (passe n° 2). Après fusion de `origin/main` (décision du 24/12/2026, option A), les trois tests hors zone qui attendaient `405` sur `GET /api/v1/bookings` sont adaptés au nouveau comportement, sans suppression ni affaiblissement.
 
-`python -m pytest -q` dans le conteneur (Python 3.12.16) : **545 réussis, 3 échoués**. Les trois échecs :
+`python -m pytest -q` dans le conteneur (Python 3.12) : **548 réussis, 0 échec**.
 
-- `tests/test_bookings_create.py::test_get_is_not_served_by_this_session` : attend `405` sur `GET /api/v1/bookings`, obtient `200` ;
-- `tests/test_bookings_create.py::test_route_is_registered_by_register` : attend `405` sur `GET /api/v1/bookings` sans session, obtient `401` ;
-- `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]` : attend `405` (et `len(routes) == len(before) + 1`), obtient `401`.
-
-Le fichier de session indique que `tests/test_bookings_create.py` « reste inchangé et vert ». C'est incompatible avec le critère 1, qui exige justement que `GET /api/v1/bookings` existe. Aucun de ces tests n'a été modifié, désactivé ni supprimé.
+Historique : la passe n° 1 s'était arrêtée sur ces trois tests (545 réussis, 3 échecs), faute d'autorisation pour modifier `tests/test_bookings_create.py` et `tests/test_extension_points.py`.
 
 ## Ce qui a été fait
 
@@ -18,6 +14,10 @@ Le fichier de session indique que `tests/test_bookings_create.py` « reste incha
   - `GET /api/v1/bookings` : un membre ne voit que ses réservations, un administrateur voit toutes les réservations, avec `user` (`id`, `display_name`) et `cancelled_by`. Filtres `resource_id` (ressource active ou archivée), `start`/`end` (à fournir ensemble, chevauchement `[début, fin)`, 31 jours au plus par `validate_period`) et `status` (`confirmee`/`annulee`). Pagination fixe par 100 (`items`, `page`, `page_size`, `total`), tri par `start_utc` puis `id`, paramètres inconnus refusés (`400`). Comptage, page et ressources sont lus dans une même transaction de lecture.
   - `POST /api/v1/bookings/{id}/cancel` : dans une transaction `BEGIN IMMEDIATE`, `404 booking_not_found` (identifiant inconnu ou réservation d'autrui visée par un membre), `409 booking_not_confirmed` (déjà annulée), `409 booking_started` (membre, début atteint selon l'horloge injectée). L'administrateur n'a pas de restriction d'horaire (Q1, Q3). Mise à jour de `status`, `updated_at`, `cancelled_at`, `cancelled_by`, sans aucune suppression. Seuls l'identifiant de la réservation et celui de l'utilisateur sont journalisés.
 - `tests/test_bookings_list_cancel.py` : 52 tests (cloisonnement, champs, filtres et erreurs `400`, pagination à 101, tri, ressource archivée, annulation par l'auteur avant ou après le début, réservation d'autrui ou inconnue, administrateur avant, pendant et après la réservation, historique conservé et créneau de nouveau réservable, `401`/`403`, documentation, absence de la note dans les journaux).
+- Passe n° 2, tests adaptés selon la décision `decisions/2026-12-24-trois-tests-existants-hors-zone-figent-l-absence-de-get-api.md` (noms conservés, autres contrôles inchangés) :
+  - `tests/test_bookings_create.py::test_get_is_not_served_by_this_session` : `GET /api/v1/bookings` par un membre connecté renvoie `200` (au lieu de `405`) ;
+  - `tests/test_bookings_create.py::test_route_is_registered_by_register` : `GET /api/v1/bookings` sans session renvoie `401` (au lieu de `405`) ;
+  - `tests/test_extension_points.py::test_default_register_adds_no_route[bookings]` : `GET /api/v1/bookings` sans session renvoie `401` ; l'ajout d'un seul routeur, le `404` sur une route inconnue et sur `/` restent vérifiés (ils ne portent que sur `bookings.register`, pas sur l'application, et n'interdisent donc rien aux sessions 09 à 11).
 - `docs/API.md` : sections `GET /api/v1/bookings` et `POST /api/v1/bookings/{id}/cancel` (paramètres, réponses, tableaux des codes) ; points d'extension mis à jour.
 
 ## Critères d'acceptation
@@ -33,11 +33,11 @@ Le fichier de session indique que `tests/test_bookings_create.py` « reste incha
 | 7 | oui | `test_admin_cancels_any_booking_even_started_or_ended` (0, 45 min, 2 h après le début ; `cancelled_at`/`cancelled_by` contrôlés en base) |
 | 8 | oui | `test_cancel_keeps_rows_and_frees_slot` (comptes `booking`/`booking_resource` inchangés, nouvelle réservation `201`) |
 | 9 | oui | `test_cancel_requires_session`, `test_cancel_requires_csrf_token`, `test_api_doc_describes_both_routes` |
-| 10 | **non** | `python -m pytest` : 545 réussis, 3 échecs dans des tests hors zone (voir plus haut) ; `tests/test_specification.py` reste vert ; rapport poussé |
+| 10 | oui (local) | `python -m pytest -q` : 548 réussis ; `tests/test_specification.py` vert ; rapport poussé ; CI GitHub lue par l'API des check-runs (voir la PR), artefact `junit` non consultable depuis le conteneur |
 
 ## Écarts par rapport au prompt de session
 
-- Le fichier de session affirme que `tests/test_bookings_create.py` reste inchangé et vert : c'est impossible puisque deux de ses tests exigent `405` sur `GET /api/v1/bookings`. Même chose pour `tests/test_extension_points.py`.
+- Le fichier de session affirme que `tests/test_bookings_create.py` reste inchangé : deux de ses tests exigeaient `405` sur `GET /api/v1/bookings` et ont été adaptés, comme un test de `tests/test_extension_points.py`, sur autorisation du porteur (décision du 24/12/2026). Le nom `test_get_is_not_served_by_this_session` est conservé comme demandé, bien qu'il ne décrive plus l'attente ; sa docstring l'explique.
 - Les réponses comportent aussi `created_at` et `cancelled_at` (tous) et `cancelled_by` (administrateur seulement), en plus des champs du critère 1.
 
 ## Non vérifié / hypothèses
@@ -49,8 +49,8 @@ Le fichier de session indique que `tests/test_bookings_create.py` « reste incha
 
 ## Problèmes rencontrés
 
-Trois tests hors zone figent le comportement que la session doit changer (voir « État »). Un besoin humain est déclaré pour autoriser l'adaptation de `tests/test_bookings_create.py` et de `tests/test_extension_points.py`.
+Passe n° 1 : trois tests hors zone figeaient le comportement à changer ; besoin humain déclaré, résolu par la décision du 24/12/2026 (option A). Passe n° 2 : aucun.
 
 ## Prochaine étape
 
-Après autorisation : dans `tests/test_bookings_create.py`, remplacer l'attente `405` par `GET /api/v1/bookings` servi par la session 08 (`200` connecté, `401` sans session). Dans `tests/test_extension_points.py`, vérifier que `bookings.register` ajoute `POST /api/v1/bookings`, `GET /api/v1/bookings` et `POST /api/v1/bookings/{id}/cancel`, et rien d'autre (pas de `/` ni de route inconnue). Aucun test ne serait supprimé.
+Recette de la session 08 (`sessions/08-api-consultation-et-annulation.recette.md`).
