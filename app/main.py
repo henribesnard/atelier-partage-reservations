@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from app import auth
+from app import auth, resources
 from app.config import get_db_path
 from app.db import Clock, init_db, utc_now
 from app.errors import install_error_handlers
@@ -52,6 +52,7 @@ def create_app(clock: Clock | None = None) -> FastAPI:
     install_error_handlers(application)
     application.include_router(api_router)
     application.include_router(auth.router, prefix=API_PREFIX)
+    application.include_router(resources.router, prefix=API_PREFIX)
     return application
 
 
