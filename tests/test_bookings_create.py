@@ -613,7 +613,9 @@ def test_csrf_is_checked_before_body_validation(member_client: TestClient) -> No
 
 
 def test_get_is_not_served_by_this_session(member_client: TestClient) -> None:
-    assert member_client.get(URL).status_code == 405
+    """La création (session 07) ne sert pas la lecture : depuis la session 08,
+    ``GET /api/v1/bookings`` est la consultation, servie à un membre connecté."""
+    assert member_client.get(URL).status_code == 200
 
 
 def test_note_never_appears_in_logs(
@@ -659,4 +661,5 @@ def test_route_is_registered_by_register() -> None:
     with TestClient(application) as test_client:
         # Sans cookie, le contrôle d'accès répond avant tout accès à la base.
         assert test_client.post(URL, json=_payload()).status_code == 401
-        assert test_client.get(URL).status_code == 405
+        # La consultation (session 08) est servie elle aussi : sans session, 401.
+        assert test_client.get(URL).status_code == 401

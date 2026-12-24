@@ -372,6 +372,101 @@ Ordre des contrôles : session et jeton anti-CSRF ; corps ; dates et créneau ; 
 
 Après une erreur, aucune réservation ni liaison n'est enregistrée.
 
+### `GET /api/v1/bookings`
+
+Accès : session valide (membre ou administrateur). Pas de jeton anti-CSRF.
+
+Liste les réservations visibles (RG-06, AC-08) : un membre ne reçoit que les siennes ; un administrateur reçoit celles de tous les utilisateurs, y compris celles des ressources archivées (AC-10). Tri par début croissant, puis identifiant croissant. Pagination fixe de 100 réservations par page.
+
+Paramètres de requête, tous facultatifs et combinables (tout autre paramètre est refusé, `400`) :
+
+| Paramètre | Valeurs | Effet |
+| --- | --- | --- |
+| `resource_id` | entier ≥ 1 | Réservations qui portent sur cette ressource (active ou archivée). |
+| `start`, `end` | date et heure (voir « Lecture des dates et heures ») | S'emploient ensemble. Réservations qui chevauchent la période `[start, end)` (bornes semi-ouvertes). `end` postérieur à `start`, 31 jours au plus après lui (31 jours exactement acceptés). |
+| `status` | `confirmee` ou `annulee` | Réservations dans cet état. |
+| `page` | entier ≥ 1, `1` par défaut | Page demandée. Une page au-delà de la dernière renvoie `items` vide. |
+
+Pour un membre, les filtres ne portent que sur ses propres réservations : filtrer sur une ressource réservée par d'autres renvoie une liste vide.
+
+Exemple : `GET /api/v1/bookings?status=confirmee&page=1`
+
+Réponse `200` (administrateur) :
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "start": "2030-06-03T10:00:00+02:00",
+      "end": "2030-06-03T10:30:00+02:00",
+      "status": "confirmee",
+      "note": "Atelier fictif",
+      "resources": [{"id": 1, "name": "Salle Démo Azur", "type": "salle"}],
+      "created_at": "2030-06-01T09:15:00+02:00",
+      "cancelled_at": null,
+      "user": {"id": 1, "display_name": "Camille Démo"},
+      "cancelled_by": null
+    }
+  ],
+  "page": 1,
+  "page_size": 100,
+  "total": 1
+}
+```
+
+- `items` : réservations de la page ; `total` : nombre total de réservations correspondant aux filtres ; `page_size` : toujours `100`.
+- `start`, `end`, `created_at`, `cancelled_at` : ISO 8601 en heure de Paris avec décalage ; `cancelled_at` vaut `null` pour une réservation `confirmee`.
+- `resources` : triées par type, puis nom, puis identifiant.
+- `user` (auteur) et `cancelled_by` (qui a annulé, ou `null`) : objets `{"id", "display_name"}`, renvoyés **à l'administrateur seulement**.
+
+| HTTP | `code` | Cas |
+| --- | --- | --- |
+| `400` | `invalid_request` | Paramètre inconnu, `status` hors `confirmee`/`annulee`, `resource_id` ou `page` non entier ou inférieur à 1, `page` trop grande, `start` sans `end` ou l'inverse. `details` indique le paramètre (`query.status`…). |
+| `400` | `invalid_datetime`, `invalid_interval`, `period_too_long` | `start` ou `end` illisible, fin non postérieure au début, période de plus de 31 jours. |
+| `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout contrôle des paramètres). |
+| `404` | `resource_not_found` | `resource_id` ne désigne aucune ressource. |
+
+### `POST /api/v1/bookings/{id}/cancel`
+
+Accès : session valide (membre ou administrateur), en-tête `X-CSRF-Token`. Pas de corps.
+
+Annule une réservation `confirmee` (RG-07 à RG-09, décisions Q1 et Q3) :
+
+- un membre annule **ses propres** réservations tant qu'elles n'ont pas commencé (l'instant courant, selon l'horloge du serveur, est strictement antérieur au début) ;
+- un administrateur annule n'importe quelle réservation, y compris déjà commencée ou terminée ;
+- aucune approbation par un tiers.
+
+L'annulation passe la réservation à `annulee` et renseigne `updated_at`, `cancelled_at` (instant de l'annulation) et `cancelled_by` (utilisateur de la session). Rien n'est supprimé : la réservation, son auteur et ses liaisons aux ressources sont conservés (RG-09). Le créneau est libéré : il peut être réservé de nouveau.
+
+Réponse `200` : la réservation annulée, au même format qu'un élément de `items` de `GET /api/v1/bookings` (`user` et `cancelled_by` pour un administrateur seulement).
+
+```json
+{
+  "id": 12,
+  "start": "2030-06-03T10:00:00+02:00",
+  "end": "2030-06-03T10:30:00+02:00",
+  "status": "annulee",
+  "note": "Atelier fictif",
+  "resources": [{"id": 1, "name": "Salle Démo Azur", "type": "salle"}],
+  "created_at": "2030-06-01T09:15:00+02:00",
+  "cancelled_at": "2030-06-02T18:40:00+02:00"
+}
+```
+
+Ordre des contrôles : session et jeton anti-CSRF ; identifiant ; puis, dans une transaction `BEGIN IMMEDIATE`, existence et visibilité, état, début.
+
+| HTTP | `code` | Cas |
+| --- | --- | --- |
+| `400` | `invalid_request` | Identifiant non entier (`/bookings/abc/cancel`). |
+| `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout autre contrôle). |
+| `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux (avant tout autre contrôle). |
+| `404` | `booking_not_found` | Identifiant inconnu, ou réservation d'un autre utilisateur visée par un membre : son existence et son état ne sont pas révélés. |
+| `409` | `booking_not_confirmed` | Réservation déjà `annulee` (membre auteur ou administrateur). |
+| `409` | `booking_started` | Membre : la réservation a commencé ou est terminée. Ne s'applique jamais à un administrateur. |
+
+Seuls l'identifiant de la réservation et celui de l'utilisateur qui annule sont journalisés, jamais la note.
+
 ### Atomicité et concurrence (développeurs)
 
 - La vérification et l'écriture se font dans une seule transaction `BEGIN IMMEDIATE` (`app.db.transaction`) : le verrou d'écriture est pris dès l'ouverture, donc deux demandes concurrentes sont sérialisées ; la seconde attend (jusqu'à 5 secondes) puis voit la réservation de la première et reçoit `409`.
@@ -380,4 +475,4 @@ Après une erreur, aucune réservation ni liaison n'est enregistrée.
 
 ### Points d'extension
 
-`create_app` appelle, après avoir inclus les routeurs de l'API, `app.bookings.register(app)` puis `app.web.register(app)`. `app.bookings.register` enregistre `POST /api/v1/bookings` (session 07) ; `app.web.register` reçoit les pages de l'interface (session 06). Aucune des deux ne modifie `app/main.py`.
+`create_app` appelle, après avoir inclus les routeurs de l'API, `app.bookings.register(app)` puis `app.web.register(app)`. `app.bookings.register` enregistre `POST /api/v1/bookings` (session 07), `GET /api/v1/bookings` et `POST /api/v1/bookings/{id}/cancel` (session 08) ; `app.web.register` reçoit les pages de l'interface (session 06). Aucune des deux ne modifie `app/main.py`.
