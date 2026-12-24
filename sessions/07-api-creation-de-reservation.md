@@ -8,7 +8,6 @@ environnement: "CLOUD"
 complexite: 3
 fichiers_declares:
   - "app/bookings.py"
-  - "app/main.py"
   - "app/db/migrations/"
   - "docs/API.md"
   - "tests/test_bookings_create.py"
@@ -47,7 +46,7 @@ Spécification RG-01, RG-03, RG-04, RG-05, § 5 (`POST /bookings`), § 6 (transa
 
 1. `app/bookings.py` : route `POST /api/v1/bookings` ; validation (corps strict, `validate_slot` de `app/timeslots.py` utilisé tel quel), contrôle d'existence et d'état des ressources, puis dans une seule transaction `BEGIN IMMEDIATE` : recherche des chevauchements `[début, fin)` parmi les réservations `confirmee`, insertion de `booking` et des liaisons, validation.
 2. Réponse `201` : `id`, `start`, `end` (heure de Paris avec décalage), `status`, `note`, `resources` (`id`, `name`, `type`), `created_at`.
-3. Enregistrer le routeur dans `app/main.py` ; documenter dans `docs/API.md`.
+3. Enregistrer le routeur dans `register(app)` de `app/bookings.py`, créée vide en session 05 et déjà appelée par l'application : ne pas modifier `app/main.py`, la session 06 avance en parallèle. Documenter dans `docs/API.md`.
 4. Si le schéma de la session 02 ne suffit pas, ajouter une nouvelle migration `app/db/migrations/0002_….sql` ; ne jamais modifier `0001`.
 
 ## Hors périmètre

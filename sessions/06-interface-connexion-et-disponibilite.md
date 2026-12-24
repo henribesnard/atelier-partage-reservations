@@ -9,7 +9,6 @@ precision_environnement: "rendu navigateur vérifié par le porteur au jalon H01
 complexite: 2
 fichiers_declares:
   - "app/web.py"
-  - "app/main.py"
   - "app/static/"
   - "README.md"
   - "tests/test_pages_connexion_disponibilite.py"
@@ -45,7 +44,7 @@ Spécification § 4.1, § 4.2, § 4 (états, français), § 7 (échappement), AC
 
 ## À faire
 
-1. `app/web.py` : routes `GET /` (redirection vers `/connexion`), `GET /connexion`, `GET /disponibilite`, et montage de `app/static/` sous `/static`. Enregistrer dans `app/main.py`.
+1. `app/web.py` : routes `GET /` (redirection vers `/connexion`), `GET /connexion`, `GET /disponibilite`, et montage de `app/static/` sous `/static`. Tout passe par `register(app)`, créée vide en session 05 et déjà appelée par l'application : ne pas modifier `app/main.py`, la session 07 avance en parallèle.
 2. `app/static/commun.js` : appel d'API (`fetch` avec `credentials: 'same-origin'`, en-tête `X-CSRF-Token` obtenu par `GET /api/v1/auth/me`), gestion `401` → `/connexion`, erreur réseau, formats de date et d'heure français en `Europe/Paris` (`Intl.DateTimeFormat`), écriture du texte uniquement par `textContent`.
 3. `app/static/commun.css` : mise en page lisible à 390 px, focus visible au clavier.
 4. `connexion.html` / `connexion.js` et `disponibilite.html` / `disponibilite.js` ; navigation commune avec un bouton de déconnexion.

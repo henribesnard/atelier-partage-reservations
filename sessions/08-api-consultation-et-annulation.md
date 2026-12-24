@@ -8,7 +8,6 @@ environnement: "CLOUD"
 complexite: 2
 fichiers_declares:
   - "app/bookings.py"
-  - "app/main.py"
   - "docs/API.md"
   - "tests/test_bookings_list_cancel.py"
 criteres:
