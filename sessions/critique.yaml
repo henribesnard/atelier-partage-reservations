@@ -1,0 +1,78 @@
+manques:
+  - "§ 5 API : aucune route de connexion, de déconnexion ni d'identité courante n'est listée, alors que § 4 (écran Connexion) et § 6 (sessions invalidées à la déconnexion) les exigent."
+  - "RG-02 : le « créneau standard de l'atelier » n'est défini nulle part (pas de pas horaire, de durée minimale ni maximale) ; seule la plage 08 h – 22 h de RG-05 est précisée."
+  - "§ 2 : « gérer les réservations » pour l'administrateur n'est pas détaillé ; seules la consultation filtrée (RG-06) et l'annulation (RG-08) sont décrites."
+  - "RG-01 : « les informations nécessaires à son usage » d'une salle ne sont pas énumérées ; aucun champ précis n'est exigé."
+  - "RG-05, RG-06 et § 7 : la note de réservation est évoquée (« sa note », « note privée », « limitées en taille ») mais n'apparaît pas dans les champs de réservation du § 6, et aucune limite de texte n'est chiffrée (nom, description, note)."
+  - "§ 5 : les « filtres bornés » de `GET /bookings` et l'intervalle de `GET /availability` n'ont ni durée maximale ni pagination chiffrées."
+  - "§ 5 et AC-10 : `GET /resources` ne rend que les ressources actives, mais l'administrateur doit consulter l'historique d'une ressource archivée ; aucune route ni aucun paramètre ne le permet explicitement."
+  - "§ 4 : l'écran Disponibilité filtre par type, alors que `GET /availability` (§ 5) ne prévoit qu'un filtre par liste de ressources."
+  - "§ 6 : aucune durée de vie ni expiration des sessions n'est fixée."
+  - "§ 6 : la protection contre les requêtes inter-sites est exigée sans mécanisme ni code d'erreur associé (le § 7 ne liste pas le cas)."
+  - "§ 1 : aucune stratégie de migration n'est nommée (« les choix de migration … doivent préserver ») ni l'emplacement du fichier SQLite."
+  - "AC-12 : le fonctionnement au clavier et à 390 px n'a pas de moyen de vérification automatisée prévu (pas d'outil de navigateur, pas de Node)."
+  - "§ 2 : aucune gestion des comptes (création de membre) n'est décrite ; seuls les comptes de démonstration existent."
+contradictions:
+  - "RG-07 (« Un membre peut annuler une réservation qu'il a créée tant que celle-ci n'a pas commencé ») contredit RG-08 (« Seul un administrateur peut annuler une réservation »). Le § 2 ajoute une troisième lecture : le membre peut « demander leur annulation », ce qui suggère une approbation, pourtant exclue au § 10 (« approbation par un tiers »)."
+  - "§ 1 : la commande de référence `python -m pip install -r requirements-dev.txt` n'installe pas FastAPI ni uvicorn, car `requirements-dev.txt` n'inclut pas `requirements.txt` ; AC-01 échouerait en suivant la documentation à la lettre (la CI, elle, installe les deux fichiers)."
+hypotheses:
+  - "Le dépôt contient déjà `tests/test_specification.py` (présence de la spécification, unicité des identifiants AC-xx) : il ne fige aucun comportement applicatif ; il reste inchangé et toute session qui modifierait `spec/SPECIFICATION.md` devra le garder vert."
+  - "`.github/workflows/ci.yml` fige déjà Python 3.12, la commande `python -m pytest --junitxml=junit.xml` et l'artefact `junit` (AC-13) : les sessions l'étendent sans changer ces trois points."
+  - "`requirements-dev.txt` recevra la ligne `-r requirements.txt` pour que la commande documentée du § 1 suffise (AC-01)."
+  - "Les routes d'authentification sont `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` et `GET /api/v1/auth/me`, sous le même préfixe que le § 5."
+  - "`GET /health` est accessible sans session et ne renvoie que l'état du service."
+  - "Un administrateur dispose de toutes les routes membre (dont `POST /bookings`) ; il ne réserve pas au nom d'un autre membre et « gérer les réservations » se limite à consulter, filtrer et annuler."
+  - "Une réservation a deux états stockés : `confirmee` et `annulee` ; « passée » ou « en cours » sont calculés à l'affichage."
+  - "Les instants sont stockés en UTC au format ISO 8601 et convertis vers `Europe/Paris` avec `zoneinfo` ; la dépendance `tzdata` est ajoutée si la base de fuseaux du système manque."
+  - "Les empreintes de mot de passe utilisent `hashlib.scrypt` de la bibliothèque standard (sel aléatoire), sans dépendance supplémentaire ; les mots de passe des comptes fictifs figurent en clair uniquement dans le README."
+  - "Les sessions sont stockées en base (jeton aléatoire `secrets.token_urlsafe`), expirent après 8 heures d'inactivité et sont supprimées à la déconnexion."
+  - "La protection inter-sites repose sur `SameSite=Strict` plus un jeton anti-CSRF envoyé en en-tête pour chaque requête qui modifie l'état ; un jeton absent ou faux renvoie `403`."
+  - "L'exclusion des chevauchements est garantie par une transaction `BEGIN IMMEDIATE` (verrou d'écriture SQLite) qui englobe vérification et écriture, doublée d'un déclencheur SQL qui refuse toute liaison chevauchante ; AC-07 est testé avec deux connexions concurrentes."
+  - "Les clés étrangères de `booking` et `booking_resource` sont en `ON DELETE RESTRICT` ; aucune suppression physique n'est exposée."
+  - "La version du schéma est suivie par `PRAGMA user_version` ; chaque migration est un script SQL appliqué en transaction, sans perte de réservation."
+  - "Le fichier SQLite est `data/atelier.db` par défaut, surchargé par la variable `ATELIER_DB_PATH`, et ignoré par git ; les tests utilisent un fichier temporaire."
+  - 'Les erreurs de validation renvoient `400` (et non le `422` par défaut de FastAPI), avec un corps stable `{"erreur": {"code": "…", "message": "…"}}` : code machine en anglais, message en français.'
+  - "Le corps des réponses de disponibilité liste, par ressource, les intervalles occupés sans auteur ni note ; le conflit `409` cite les identifiants des ressources indisponibles."
+  - "Les catalogues et comptes de démonstration : 2 comptes membres et 1 administrateur, 3 salles et 3 équipements fictifs."
+  - "Le jalon H01 se place après la première tranche démontrable (connexion, catalogue, disponibilité en lecture) et avant les sessions qui assemblent les parcours membre et administrateur complets."
+questions:
+  - code: Q1
+    texte: "RG-07 et RG-08 se contredisent : qui peut annuler une réservation, et le membre annule-t-il directement ou demande-t-il l'annulation ?"
+    bloquante: true
+    options:
+      - "Le membre annule directement sa propre réservation avant son début ; l'administrateur annule n'importe quelle réservation confirmée : RG-08 est relue comme « seul un administrateur peut annuler la réservation d'un autre »."
+      - "Seul l'administrateur annule ; le membre dépose une demande d'annulation qu'un administrateur traite : un état `annulation_demandee`, une file d'administration et une session de plus sont ajoutés."
+      - "Seul le membre auteur annule, avant le début ; l'administrateur n'annule rien : RG-08 est supprimée et l'écran d'administration est en lecture seule pour les réservations."
+    recommandation: "Le membre annule directement sa propre réservation avant son début ; l'administrateur annule n'importe quelle réservation confirmée : RG-08 est relue comme « seul un administrateur peut annuler la réservation d'un autre »."
+  - code: Q2
+    texte: "Quel est le « créneau standard de l'atelier » de RG-02 (pas horaire, durée minimale et maximale) ?"
+    bloquante: false
+    hypothese: "Bornes alignées sur un pas de 30 minutes, entre 08 h 00 et 22 h 00 le même jour (heure de Paris), durée de 30 minutes à 14 heures ; une réservation ne traverse pas minuit."
+  - code: Q3
+    texte: "Jusqu'à quand l'administrateur peut-il annuler une réservation ?"
+    bloquante: false
+    hypothese: "Tant qu'elle n'est pas terminée (fin dans le futur) ; une réservation terminée ou déjà annulée renvoie `409`."
+  - code: Q4
+    texte: "Un membre qui tente d'annuler la réservation d'un autre membre reçoit-il `403` ou `404` ?"
+    bloquante: false
+    hypothese: "`404`, pour ne pas révéler l'existence d'une réservation d'autrui (RG-06)."
+  - code: Q5
+    texte: "Quelles limites chiffrées pour les textes et les filtres ?"
+    bloquante: false
+    hypothese: "Nom 100 caractères, description 1 000, informations d'usage 500, note 500 ; période de consultation 31 jours au plus ; 100 réservations par page."
+  - code: Q6
+    texte: "Quels champs décrivent l'usage d'une salle (RG-01) ?"
+    bloquante: false
+    hypothese: "Un seul champ texte facultatif `usage_info` (emplacement, accès, équipements fixes), affiché tel quel et échappé."
+  - code: Q7
+    texte: "Comment AC-12 (clavier, 390 px) est-il vérifié ?"
+    bloquante: false
+    hypothese: "Par des tests pytest sur le HTML servi (libellés, attributs `type`, balise `viewport`, absence de tableau horizontal imposé) et par la recette manuelle du jalon H01, sans outil de navigateur automatisé ni Node."
+  - code: Q8
+    texte: "L'administrateur peut-il créer des comptes membres en v1 ?"
+    bloquante: false
+    hypothese: "Non : la v1 ne contient que les comptes de démonstration ; la gestion des comptes est proposée en suite."
+  - code: Q9
+    texte: "Comment l'administrateur consulte-t-il les ressources archivées (AC-10) ?"
+    bloquante: false
+    hypothese: "`GET /resources?include_archived=true`, réservé à l'administrateur ; un membre qui passe ce paramètre reçoit `403`."
