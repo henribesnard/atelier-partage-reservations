@@ -36,6 +36,35 @@ Vérification : `http://127.0.0.1:8000/api/v1/health` renvoie `{"status": "ok"}`
 
 Une valeur relative de `ATELIER_DB_PATH` s'entend depuis le répertoire courant. Le dossier `data/` est ignoré par git.
 
+## Base de données et données de démonstration
+
+Au démarrage, l'application ouvre le fichier SQLite (`ATELIER_DB_PATH`, défaut `data/atelier.db`) et crée son dossier parent si besoin. Sur une base **neuve**, elle crée le schéma et insère les comptes et ressources de démonstration ci-dessous, une seule fois. Sur une base **existante**, elle n'applique que les migrations manquantes (`app/db/migrations/NNNN_nom.sql`, suivies par `PRAGMA user_version`), chacune dans une transaction : elle ne réinitialise jamais la base et ne réinsère jamais les données de démonstration.
+
+**Repartir de zéro** : arrêtez le serveur et supprimez vous-même le fichier `data/atelier.db` (ou celui désigné par `ATELIER_DB_PATH`). Toutes les réservations enregistrées sont alors perdues ; aucune commande ne le fait à votre place.
+
+### Comptes de démonstration (fictifs)
+
+Ces mots de passe sont fictifs et publics : ils ne servent qu'à la démonstration locale. La base ne stocke que leur empreinte `scrypt`.
+
+| Identifiant | Nom affiché | Rôle | Mot de passe |
+| --- | --- | --- | --- |
+| `membre1` | Camille Démo | `membre` | `plume-orange-17` |
+| `membre2` | Dominique Démo | `membre` | `galet-bleu-42` |
+| `admin` | Alex Démo (administration) | `administrateur` | `phare-vert-93` |
+
+### Ressources de démonstration (fictives)
+
+| Type | Nom | Capacité | Informations d'usage |
+| --- | --- | --- | --- |
+| `salle` | Salle Démo Azur | 20 | Rez-de-chaussée fictif, accès de plain-pied, tableau blanc fixe. |
+| `salle` | Salle Démo Bruyère | 6 | Premier étage fictif, clé à demander à l'accueil, écran mural. |
+| `salle` | Salle Démo Cèdre | 10 | Sous-sol fictif, chaussures fermées obligatoires, aspiration fixe. |
+| `equipement` | Perceuse Démo n° 1 | — | — |
+| `equipement` | Vidéoprojecteur Démo | — | — |
+| `equipement` | Machine à coudre Démo | — | — |
+
+Toutes sont créées à l'état `active`.
+
 ## Tests
 
 ```bash
