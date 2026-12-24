@@ -7,13 +7,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
+from app import auth
 from app.config import get_db_path
-from app.db import init_db
+from app.db import Clock, init_db, utc_now
 from app.errors import install_error_handlers
 
 API_PREFIX = "/api/v1"
 
-api_router = APIRouter(prefix=API_PREFIX)
+api_router = APIRouter(prefix=API_PREFIX, route_class=auth.ProtectedRoute)
 
 
 @api_router.get("/health")
@@ -31,8 +32,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-def create_app() -> FastAPI:
+def create_app(clock: Clock | None = None) -> FastAPI:
     """Construit l'application.
+
+    ``clock`` est l'horloge (instants UTC) utilisée par les sessions ; les
+    tests en injectent une pour ne pas dépendre de l'heure réelle.
 
     La documentation interactive (Swagger, ReDoc) est désactivée : elle
     chargerait des fichiers depuis un CDN externe.
@@ -44,8 +48,10 @@ def create_app() -> FastAPI:
         openapi_url=None,
         lifespan=lifespan,
     )
+    application.state.clock = clock or utc_now
     install_error_handlers(application)
     application.include_router(api_router)
+    application.include_router(auth.router, prefix=API_PREFIX)
     return application
 
 
