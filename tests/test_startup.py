@@ -68,3 +68,10 @@ def test_uvicorn_serves_health_on_localhost(db_path: Path) -> None:
 
     assert status == 200, output.decode(errors="replace")
     assert body == b'{"status":"ok"}'
+
+
+def test_documentation_only_proposes_localhost() -> None:
+    for name in ("README.md", "docs/API.md"):
+        text = (REPO_ROOT / name).read_text(encoding="utf-8")
+        assert "--host 127.0.0.1" in text, name
+        assert "0.0.0.0" not in text, name
