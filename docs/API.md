@@ -223,3 +223,95 @@ Réponse `200` : la ressource archivée (représentation ci-dessus, `status` `ar
 | `409` | `resource_already_archived` | Ressource déjà archivée ; `archived_at` n'est pas modifié. |
 
 Le désarchivage et la modification d'une ressource ne font pas partie de la v1 actuelle.
+
+## Disponibilité
+
+### Lecture des dates et heures
+
+Les dates reçues en paramètre suivent l'ISO 8601 : `AAAA-MM-JJTHH:MM` ou `AAAA-MM-JJTHH:MM:SS`, suivi ou non d'un décalage (`Z`, `+02:00`, `-05:00`…).
+
+- **Avec décalage**, l'instant est pris tel quel.
+- **Sans décalage**, c'est une heure locale de Paris (`Europe/Paris`) : `2030-03-31T10:00` désigne `2030-03-31T08:00:00+00:00` (heure d'été).
+- Une heure locale qui n'existe pas (heure sautée au passage à l'heure d'été, par exemple `2030-03-31T02:30`) est refusée. Une heure locale répétée au passage à l'heure d'hiver désigne sa première occurrence (en `+02:00`).
+- Date seule, fractions de seconde, espace à la place du `T` et autres formes sont refusés : `400` code `invalid_datetime`, avec `details` qui indique le paramètre (`query.start` ou `query.end`). La valeur reçue n'est pas renvoyée.
+
+Les instants renvoyés sont en ISO 8601 avec le décalage de Paris : `+01:00` en hiver, `+02:00` en été (`2030-06-03T08:00:00+02:00`).
+
+### `GET /api/v1/availability`
+
+Accès : session valide (membre ou administrateur). Pas de jeton anti-CSRF.
+
+Renvoie les ressources `active` et, pour chacune, les intervalles occupés par des réservations `confirmee` qui chevauchent la période `[start, end)`. Les réservations annulées et les ressources archivées sont ignorées.
+
+Paramètres de requête :
+
+| Paramètre | Obligatoire | Valeurs | Effet |
+| --- | --- | --- | --- |
+| `start` | oui | date et heure (voir ci-dessus) | Début de la période, inclus. |
+| `end` | oui | date et heure | Fin de la période, exclue. Postérieure à `start`, 31 jours au plus après lui (31 jours exactement acceptés). |
+| `type` | non | `salle` ou `equipement` | Ne renvoie que ce type. |
+| `resource_ids` | non | entiers séparés par des virgules (`1,2`) | Ne renvoie que ces ressources. Espaces autour des virgules et doublons tolérés. Chaque identifiant doit désigner une ressource `active`. |
+
+`type` et `resource_ids` se combinent : seules les ressources qui satisfont les deux sont renvoyées. Tout autre paramètre est refusé (`400`).
+
+Une période passée reste consultable. Les bornes sont semi-ouvertes (RG-03) : une réservation `[11:30, 12:00)` n'apparaît pas dans la période `[12:00, 14:00)`, ni une réservation `[14:00, 14:30)`. Une réservation qui chevauche une borne de la période est renvoyée avec ses bornes complètes.
+
+Exemple : `GET /api/v1/availability?start=2030-06-03T08:00&end=2030-06-03T22:00&type=salle`
+
+Réponse `200` :
+
+```json
+{
+  "start": "2030-06-03T08:00:00+02:00",
+  "end": "2030-06-03T22:00:00+02:00",
+  "resources": [
+    {
+      "id": 1,
+      "name": "Salle Démo Azur",
+      "type": "salle",
+      "busy": [
+        {"start": "2030-06-03T10:00:00+02:00", "end": "2030-06-03T10:30:00+02:00"}
+      ]
+    },
+    {"id": 2, "name": "Salle Démo Bruyère", "type": "salle", "busy": []}
+  ]
+}
+```
+
+- `start`, `end` : la période demandée, en heure de Paris.
+- `resources` : triées comme `GET /resources` (type, puis nom, puis identifiant). Chaque ressource porte uniquement `id`, `name`, `type` et `busy`.
+- `busy` : intervalles occupés, triés par début ; liste vide si la ressource est libre sur toute la période. Tout le reste de la période est libre.
+
+La réponse ne révèle jamais qui a réservé ni la note de la réservation (RG-06) : aucune clé `user`, `user_id`, `login`, `display_name` ni `note`.
+
+| HTTP | `code` | Cas |
+| --- | --- | --- |
+| `400` | `invalid_request` | `start` ou `end` absent, `type` autre que `salle` ou `equipement`, `resource_ids` mal formé (vide, non entier, négatif…) avec `details` sur `query.resource_ids`, paramètre inconnu. |
+| `400` | `invalid_datetime` | `start` ou `end` illisible ou heure locale inexistante. |
+| `400` | `invalid_interval` | `end` antérieur ou égal à `start`. |
+| `400` | `period_too_long` | Période de plus de 31 jours. |
+| `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout contrôle des paramètres). |
+| `404` | `resource_not_found` | Un identifiant de `resource_ids` est inconnu ou désigne une ressource archivée. |
+
+### Règles de créneau (développeurs)
+
+Le module `app.timeslots` centralise les règles horaires ; la création de réservation (session 07) les réutilise.
+
+- `parse_instant(value, field)` : lit une date et heure selon les règles ci-dessus et la renvoie en UTC (`400 invalid_datetime` sinon).
+- `validate_slot(start, end, now)` : vérifie un créneau de réservation et renvoie ses bornes en UTC. Contrôles, dans cet ordre, chacun avec `400` et son code :
+
+  | `code` | Cas |
+  | --- | --- |
+  | `invalid_interval` | Fin antérieure ou égale au début. |
+  | `invalid_duration` | Durée différente de 30 minutes. |
+  | `slot_not_aligned` | Une borne n'est pas sur une heure pile ou une demi-heure (secondes comprises). |
+  | `outside_opening_hours` | Début avant 08 h 00 ou fin après 22 h 00, heure de Paris, le jour du début. `21:30–22:00` est accepté. |
+  | `slot_in_past` | Début antérieur à `now` (un début égal à `now` est accepté). |
+
+- `validate_period(start, end)` : période de consultation (`invalid_interval`, `period_too_long`).
+- `get_now` : dépendance FastAPI qui renvoie l'instant courant en UTC selon l'horloge injectée (`create_app(clock=...)`) ; remplaçable en test par `app.dependency_overrides[get_now]`.
+- `format_paris(moment)` : ISO 8601 en heure de Paris avec décalage.
+
+### Points d'extension
+
+`create_app` appelle, après avoir inclus les routeurs de l'API, `app.bookings.register(app)` puis `app.web.register(app)`. Ces deux fonctions n'enregistrent aucune route pour l'instant ; les sessions 07 (réservations) et 06 (interface) y ajoutent les leurs sans modifier `app/main.py`.
