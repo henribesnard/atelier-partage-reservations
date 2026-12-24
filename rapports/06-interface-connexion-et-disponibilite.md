@@ -49,6 +49,10 @@ Hypothèses : la période choisie va du jour de début 08 h 00 au jour de fin 22
 - Passe n° 2 : avec la version de FastAPI installée, `app.routes` présente les routeurs inclus comme des objets sans attribut `path` ; le test d'ordre compare donc `create_app()` avec et sans `web.register` plutôt que de lire les chemins `/api/v1`.
 - Vérification manuelle : le proxy de sortie du conteneur intercepte `curl` vers `127.0.0.1` ; le contrôle du serveur réel a été fait avec `urllib` sans proxy.
 
+## Risque d'intégration
+
+Une décision du porteur postérieure (`decisions/2026-12-24-tests-test-extension-points-py-test-default-register-adds-no-2.md`) autorise la session 07 à adapter le cas `bookings` du même test `test_default_register_adds_no_route`, à partir d'une version de `main` où le cas `web` exige encore « aucune route ». La seconde des deux sessions fusionnée rencontrera un conflit sur `tests/test_extension_points.py` : la résolution doit garder le cas `web` de cette session et le cas `bookings` de la session 07.
+
 ## Prochaine étape
 
 Recette de la session 06, puis jalon H01 (rendu navigateur, 390 px, clavier).
