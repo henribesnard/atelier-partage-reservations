@@ -1,7 +1,9 @@
 """Interface web : pages HTML, CSS et JavaScript servies telles quelles.
 
 La session 06 enregistre ici, sans modifier ``app.main``, l'écran de
-connexion, l'écran de disponibilité et les fichiers de ``app/static/``.
+connexion, l'écran de disponibilité et les fichiers de ``app/static/`` ; la
+session 09 y ajoute le parcours membre (nouvelle réservation, mes
+réservations).
 ``create_app`` appelle ``register`` après avoir inclus les routeurs de
 l'API, pour qu'une route de page ne masque jamais une route ``/api/v1``.
 
@@ -27,6 +29,8 @@ STATIC_URL = "/static"
 PAGES: dict[str, str] = {
     "/connexion": "connexion.html",
     "/disponibilite": "disponibilite.html",
+    "/nouvelle-reservation": "nouvelle-reservation.html",
+    "/mes-reservations": "mes-reservations.html",
 }
 
 # En-têtes des pages : pas de mise en cache d'une page applicative, aucune
@@ -59,7 +63,8 @@ def register(app: FastAPI) -> None:
     """Enregistre l'interface web sur ``app``.
 
     - ``GET /`` redirige vers ``/connexion`` ;
-    - ``GET /connexion`` et ``GET /disponibilite`` servent leur page HTML ;
+    - chaque chemin de ``PAGES`` (``/connexion``, ``/disponibilite``,
+      ``/nouvelle-reservation``, ``/mes-reservations``) sert sa page HTML ;
     - ``/static`` sert les fichiers de ``app/static/`` (CSS, JavaScript).
     """
 

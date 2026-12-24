@@ -28,13 +28,17 @@
 
   var csrfToken = null;
 
-  /* Erreur d'appel : kind vaut 'network', 'session' ou 'api'. */
-  function ApiCallError(kind, message, status, code) {
+  /*
+   * Erreur d'appel : kind vaut 'network', 'session' ou 'api' ; details
+   * reprend erreur.details de l'API (null s'il est absent).
+   */
+  function ApiCallError(kind, message, status, code, details) {
     this.name = 'ApiCallError';
     this.kind = kind;
     this.message = message;
     this.status = status || 0;
     this.code = code || '';
+    this.details = details === undefined ? null : details;
   }
   ApiCallError.prototype = Object.create(Error.prototype);
   ApiCallError.prototype.constructor = ApiCallError;
@@ -88,7 +92,8 @@
     var erreur = body && body.erreur ? body.erreur : null;
     var message = erreur && typeof erreur.message === 'string' ? erreur.message : MESSAGES.unexpected;
     var code = erreur && typeof erreur.code === 'string' ? erreur.code : '';
-    return new ApiCallError(status === 401 ? 'session' : 'api', message, status, code);
+    var details = erreur && erreur.details ? erreur.details : null;
+    return new ApiCallError(status === 401 ? 'session' : 'api', message, status, code, details);
   }
 
   /*

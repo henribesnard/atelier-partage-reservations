@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mes réservations – Atelier partagé</title>
+  <link rel="stylesheet" href="/static/commun.css">
+</head>
+<body>
+  <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+  <header class="entete">
+    <p class="marque">Atelier partagé</p>
+    <nav class="navigation" aria-label="Navigation principale">
+      <ul class="navigation-liens">
+        <li><a href="/disponibilite">Disponibilité</a></li>
+        <li><a href="/nouvelle-reservation">Nouvelle réservation</a></li>
+        <li><a href="/mes-reservations" aria-current="page">Mes réservations</a></li>
+      </ul>
+      <p id="utilisateur" class="utilisateur"></p>
+      <button id="deconnexion" type="button" class="bouton">Se déconnecter</button>
+    </nav>
+  </header>
+  <main id="contenu" class="page" tabindex="-1">
+    <h1>Mes réservations</h1>
+    <p class="aide">Heures de Paris. Une réservation confirmée peut être annulée tant qu'elle n'a pas commencé.</p>
+    <p id="etat" class="message" role="status" aria-live="polite">Chargement de vos réservations…</p>
+    <p id="message-action" class="message" role="status" aria-live="polite"></p>
+    <section class="section-reservations" aria-labelledby="titre-a-venir">
+      <h2 id="titre-a-venir">À venir</h2>
+      <p id="vide-a-venir" class="aide" hidden>Aucune réservation à venir.</p>
+      <ul id="liste-a-venir" class="liste-reservations"></ul>
+    </section>
+    <section class="section-reservations" aria-labelledby="titre-historique">
+      <h2 id="titre-historique">Historique</h2>
+      <p id="vide-historique" class="aide" hidden>Aucune réservation passée ou annulée.</p>
+      <ul id="liste-historique" class="liste-reservations"></ul>
+    </section>
+  </main>
+  <script src="/static/commun.js"></script>
+  <script src="/static/mes-reservations.js"></script>
+</body>
+</html>

@@ -263,3 +263,152 @@ select {
 .creneau-etat {
   font-weight: 600;
 }
+
+/* Parcours membre : nouvelle réservation et mes réservations (session 09). */
+.page-moyenne {
+  max-width: 40rem;
+}
+
+textarea {
+  font: inherit;
+  max-width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #6b7480;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  resize: vertical;
+}
+
+textarea:focus-visible {
+  outline: 3px solid #b35900;
+  outline-offset: 2px;
+}
+
+.groupe {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid #d0d5dc;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.groupe legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.liste-choix,
+.liste-reservations,
+.resume-ressources,
+.reservation-ressources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choix {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.choix input {
+  flex: none;
+  margin: 0;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.choix label {
+  font-weight: 400;
+}
+
+.fin-calculee {
+  margin: 0;
+}
+
+.resume {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 2px solid #0b5394;
+  border-radius: 6px;
+}
+
+.resume h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+}
+
+.resume-liste dt {
+  font-weight: 600;
+}
+
+.resume-liste dd {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.message-succes {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #1f7a3a;
+  background: #e7f4ea;
+}
+
+.section-reservations h2 {
+  font-size: 1.25rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.reservation {
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #d0d5dc;
+  border-radius: 6px;
+}
+
+.reservation-date {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.reservation-heures,
+.reservation-etat,
+.reservation-note {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.reservation-ressources {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.etat {
+  padding: 0 0.25rem;
+  border-radius: 4px;
+}
+
+.etat-confirmed {
+  background: #e8f0f8;
+}
+
+.etat-ongoing {
+  background: #fff3d6;
+}
+
+.etat-finished {
+  background: #eceef1;
+}
+
+.etat-cancelled {
+  background: #fbe9e9;
+}
