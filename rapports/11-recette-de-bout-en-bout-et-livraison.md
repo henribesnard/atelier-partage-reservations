@@ -94,4 +94,8 @@ Recette de la session : `sessions/11-recette-de-bout-en-bout-et-livraison.recett
 
 ## Vérification CI
 
-À compléter après la poussée : check-runs du commit poussé lus via `curl -s https://api.github.com/repos/henribesnard/atelier-partage-reservations/commits/<sha>/check-runs`.
+Commit poussé : `9fe7732` (branche `session/11-tests-de-bout-en-bout-tracabilite-et-doc`, PR #12).
+
+- `curl -s https://api.github.com/repos/henribesnard/atelier-partage-reservations/commits/9fe7732/check-runs` → 1 check-run `Tests Python 3.12` (github-actions), `status: completed`, **`conclusion: success`**.
+- Artefact de la run d'actions `51634043142` (`/actions/runs/51634043142/artifacts`, HTTP 200) → **`junit`, id 17786494008, 10306 octets, non expiré** : l'artefact JUnit nommé `junit` est bien publié (AC-13). Son contenu XML n'a pas été téléchargé (domaine des artefacts non joignable depuis ce conteneur).
+- `tests/test_specification.py` reste vert (inclus dans les 670 tests passés localement et en CI).
