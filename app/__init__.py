@@ -1,0 +1,1 @@
+"""Application Atelier partagé – réservations."""
