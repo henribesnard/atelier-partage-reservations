@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from app import auth, resources
+from app import auth, availability, bookings, resources, web
 from app.config import get_db_path
 from app.db import Clock, init_db, utc_now
 from app.errors import install_error_handlers
@@ -53,6 +53,11 @@ def create_app(clock: Clock | None = None) -> FastAPI:
     application.include_router(api_router)
     application.include_router(auth.router, prefix=API_PREFIX)
     application.include_router(resources.router, prefix=API_PREFIX)
+    application.include_router(availability.router, prefix=API_PREFIX)
+    # Points d'extension des sessions suivantes, appelés après les routeurs
+    # de l'API pour qu'aucune page ne masque une route /api/v1.
+    bookings.register(application)
+    web.register(application)
     return application
 
 
