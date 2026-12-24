@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -68,6 +69,15 @@ def test_uvicorn_serves_health_on_localhost(db_path: Path) -> None:
 
     assert status == 200, output.decode(errors="replace")
     assert body == b'{"status":"ok"}'
+    # Le démarrage a créé la base temporaire désignée par ATELIER_DB_PATH.
+    assert db_path.is_file()
+    connection = sqlite3.connect(db_path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    finally:
+        connection.close()
+    # Aucun mot de passe ni empreinte dans la sortie du serveur.
+    assert b"scrypt$" not in output
 
 
 def test_documentation_only_proposes_localhost() -> None:
