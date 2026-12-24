@@ -14,12 +14,62 @@ from app import bookings, web
 MODULES = [pytest.param(web, id="web"), pytest.param(bookings, id="bookings")]
 
 
+# Routes que ``app.web.register`` ajoute depuis la session 06 (interface).
+# Les sessions suivantes peuvent en ajouter d'autres : le contrôle porte sur
+# leur présence, pas sur une liste fermée.
+WEB_INTERFACE_PATHS = {"/", "/connexion", "/disponibilite", "/static"}
+
+
+def _route_path(route: object) -> str:
+    return getattr(route, "path", "")
+
+
 @pytest.mark.parametrize("module", MODULES)
 def test_default_register_adds_no_route(module: ModuleType) -> None:
+    """``bookings.register`` n'ajoute aucune route ; ``web.register`` (session 06)
+    n'ajoute que les routes de l'interface, sans rien sous ``/api/v1``."""
     application = FastAPI()
     before = list(application.routes)
     assert module.register(application) is None
-    assert list(application.routes) == before
+    if module is bookings:
+        assert list(application.routes) == before
+        return
+
+    # Les routes existantes sont conservées, dans le même ordre.
+    assert list(application.routes)[: len(before)] == before
+    added = {_route_path(route) for route in application.routes[len(before) :]}
+    assert WEB_INTERFACE_PATHS <= added
+    # Aucun montage à la racine (chemin vide), qui capterait tout ``/api/v1``.
+    assert "" not in added
+    assert not any(
+        path == "/api/v1" or path.startswith("/api/v1/") or path == "/api"
+        for path in added
+    )
+
+
+def test_web_register_does_not_mask_api_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dans l'application, les routes ``/api/v1`` précèdent celles de l'interface
+    et restent servies telles quelles."""
+    from app.main import create_app
+
+    application = create_app()
+    monkeypatch.setattr(web, "register", lambda app: None)
+    without_web = create_app()
+
+    # Les routes de l'interface sont ajoutées après toutes celles de l'API.
+    routes = list(application.routes)
+    api_count = len(without_web.routes)
+    assert [type(route) for route in routes[:api_count]] == [
+        type(route) for route in without_web.routes
+    ]
+    web_paths = {_route_path(route) for route in routes[api_count:]}
+    assert WEB_INTERFACE_PATHS <= web_paths
+
+    with TestClient(application) as test_client:
+        assert test_client.get("/api/v1/health").json() == {"status": "ok"}
+        response = test_client.get("/api/v1/route-inconnue")
+        assert response.status_code == 404
+        assert response.headers["content-type"].startswith("application/json")
 
 
 @pytest.mark.parametrize("module", MODULES)
