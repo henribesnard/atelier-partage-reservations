@@ -44,6 +44,7 @@ Aucun écart de périmètre. Choix d'interprétation, documentés dans `docs/API
 
 ## Non vérifié / hypothèses
 
+- Publication effective de l'artefact `junit` : le job CI est vert (le workflow échoue si le fichier manque), mais l'artefact n'est pas téléchargeable depuis le conteneur de la passe.
 - Heure locale ambiguë (nuit du passage à l'heure d'hiver) lue comme sa première occurrence (`+02:00`) : hypothèse non tranchée par la spécification ; sans effet sur les créneaux (hors horaires d'ouverture), seulement sur les bornes de période.
 
 ## Problèmes rencontrés
