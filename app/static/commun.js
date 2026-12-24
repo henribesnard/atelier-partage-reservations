@@ -17,6 +17,7 @@
   var TIME_ZONE = 'Europe/Paris';
   var LOGIN_PAGE = '/connexion';
   var EXPIRED_LOGIN_PAGE = '/connexion?session=expiree';
+  var ADMIN_ROLE = 'administrateur';
 
   var MESSAGES = {
     network: 'Impossible de joindre le serveur. Vérifiez qu\'il est lancé, puis réessayez.',
@@ -263,14 +264,26 @@
 
   /* --- Navigation commune -------------------------------------------- */
 
+  /* Rôle renvoyé par GET /api/v1/auth/me : sert seulement à l'affichage. */
+  function isAdmin(user) {
+    return Boolean(user && user.role === ADMIN_ROLE);
+  }
+
   /*
-   * Branche la navigation d'une page connectée : nom de l'utilisateur et
-   * bouton de déconnexion. statusElement reçoit les messages d'échec.
+   * Branche la navigation d'une page connectée : nom de l'utilisateur,
+   * lien « Administration » (montré seulement si GET /api/v1/auth/me
+   * renvoie le rôle administrateur ; l'API refuse de toute façon les routes
+   * d'administration à un membre) et bouton de déconnexion.
+   * statusElement reçoit les messages d'échec.
    */
   function initNavigation(user, statusElement) {
     var userElement = document.getElementById('utilisateur');
     if (user) {
       setText(userElement, 'Connecté : ' + user.display_name);
+    }
+    var adminLink = document.getElementById('lien-administration');
+    if (adminLink) {
+      adminLink.hidden = !isAdmin(user);
     }
     var button = document.getElementById('deconnexion');
     if (!button) {
@@ -289,6 +302,7 @@
     API: API,
     CSRF_HEADER: CSRF_HEADER,
     TIME_ZONE: TIME_ZONE,
+    ADMIN_ROLE: ADMIN_ROLE,
     MESSAGES: MESSAGES,
     ApiCallError: ApiCallError,
     setText: setText,
@@ -306,6 +320,7 @@
     formatDateTime: formatDateTime,
     parisParts: parisParts,
     todayInParis: todayInParis,
+    isAdmin: isAdmin,
     initNavigation: initNavigation
   };
 })();

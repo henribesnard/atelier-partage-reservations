@@ -3,14 +3,19 @@
 La session 06 enregistre ici, sans modifier ``app.main``, l'écran de
 connexion, l'écran de disponibilité et les fichiers de ``app/static/`` ; la
 session 09 y ajoute le parcours membre (nouvelle réservation, mes
-réservations).
+réservations) et la session 10 l'écran d'administration.
 ``create_app`` appelle ``register`` après avoir inclus les routeurs de
 l'API, pour qu'une route de page ne masque jamais une route ``/api/v1``.
 
 Les pages ne contiennent aucune donnée : elles sont servies sans session et
 leur script interroge l'API, qui vérifie elle-même la session, le rôle et le
 jeton anti-CSRF. Une réponse ``401`` renvoie le navigateur vers
-``/connexion``.
+``/connexion``. La page ``/administration`` est donc servie à tout
+visiteur, mais elle reste vide pour un membre : son script n'appelle aucune
+autre route si ``GET /api/v1/auth/me`` ne renvoie pas le rôle
+administrateur, et l'API refuse elle-même (``403``) la liste des ressources
+archivées, la création et l'archivage à un membre, et ne lui renvoie par
+``GET /api/v1/bookings`` que ses propres réservations.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ PAGES: dict[str, str] = {
     "/disponibilite": "disponibilite.html",
     "/nouvelle-reservation": "nouvelle-reservation.html",
     "/mes-reservations": "mes-reservations.html",
+    "/administration": "administration.html",
 }
 
 # En-têtes des pages : pas de mise en cache d'une page applicative, aucune
@@ -64,7 +70,8 @@ def register(app: FastAPI) -> None:
 
     - ``GET /`` redirige vers ``/connexion`` ;
     - chaque chemin de ``PAGES`` (``/connexion``, ``/disponibilite``,
-      ``/nouvelle-reservation``, ``/mes-reservations``) sert sa page HTML ;
+      ``/nouvelle-reservation``, ``/mes-reservations``, ``/administration``)
+      sert sa page HTML ;
     - ``/static`` sert les fichiers de ``app/static/`` (CSS, JavaScript).
     """
 
