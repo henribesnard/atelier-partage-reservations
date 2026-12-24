@@ -27,7 +27,8 @@ def _route_path(route: object) -> str:
 def _assert_bookings_register_adds_only_create_route(
     application: FastAPI, before: list[object]
 ) -> None:
-    """``bookings.register`` (session 07) ajoute ``POST /api/v1/bookings`` et rien d'autre.
+    """``bookings.register`` ajoute ``POST /api/v1/bookings`` (session 07),
+    ``GET /api/v1/bookings`` et ``POST /api/v1/bookings/{id}/cancel`` (session 08).
 
     Selon la version de FastAPI, ``include_router`` peut ajouter un objet sans
     attribut ``path`` : la route est donc vérifiée par des requêtes réelles.
@@ -44,8 +45,8 @@ def _assert_bookings_register_adds_only_create_route(
     with TestClient(application) as test_client:
         # La route existe : sans session, le contrôle d'accès répond (et non 404).
         assert test_client.post("/api/v1/bookings", json={}).status_code == 401
-        # Seule la méthode POST est servie sur ce chemin.
-        assert test_client.get("/api/v1/bookings").status_code == 405
+        # La consultation (session 08) est servie : sans session, 401 (et non 405).
+        assert test_client.get("/api/v1/bookings").status_code == 401
         # Rien d'autre n'est servi, ni sous ``/api/v1`` ni à la racine.
         assert test_client.get("/api/v1/route-inconnue").status_code == 404
         assert test_client.get("/").status_code == 404
@@ -53,7 +54,7 @@ def _assert_bookings_register_adds_only_create_route(
 
 @pytest.mark.parametrize("module", MODULES)
 def test_default_register_adds_no_route(module: ModuleType) -> None:
-    """``bookings.register`` (session 07) n'ajoute que ``POST /api/v1/bookings`` ;
+    """``bookings.register`` n'ajoute que les routes des réservations (sessions 07, 08) ;
     ``web.register`` (session 06) n'ajoute que les routes de l'interface, sans
     rien sous ``/api/v1``."""
     application = FastAPI()
