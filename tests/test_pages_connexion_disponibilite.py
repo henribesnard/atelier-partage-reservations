@@ -6,7 +6,9 @@ réel au clavier et à 390 px est vérifié par le porteur au jalon H01.
 
 Ces tests ne figent ni la liste complète des fichiers de ``app/static/`` ni
 le contenu exact de la navigation : les sessions 09 et 10 y ajoutent des
-pages et des liens.
+pages et des liens. Les règles générales (en-têtes, langue, ``viewport``,
+libellés, absence de script en ligne et de donnée) s'appliquent à toutes les
+pages de ``ALL_PAGES`` ; la session 09 y a ajouté ses deux écrans.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from app.db import connect
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
 PAGES = ["/connexion", "/disponibilite"]
+# Toutes les pages servies : écrans de la session 06 et parcours membre (09).
+ALL_PAGES = PAGES + ["/nouvelle-reservation", "/mes-reservations"]
 VIEWPORT = "width=device-width, initial-scale=1"
 
 # Note et réservant fictifs, insérés pour vérifier qu'aucune page ne les montre.
@@ -91,7 +95,7 @@ def page_client(anonymous_client: TestClient) -> TestClient:
 # --- Critère 1 : pages servies sans session, sans donnée --------------------
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_page_is_served_as_html_without_session(page_client: TestClient, path: str) -> None:
     response = page_client.get(path)
     assert response.status_code == 200
@@ -139,7 +143,7 @@ def _insert_booking(db_path: Path) -> None:
         connection.close()
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_pages_contain_no_booking_data(
     page_client: TestClient, db_path: Path, path: str
 ) -> None:
@@ -156,7 +160,7 @@ def test_pages_contain_no_booking_data(
         assert forbidden not in html
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_pages_send_protective_headers(page_client: TestClient, path: str) -> None:
     response = page_client.get(path)
     assert response.headers["cache-control"] == "no-store"
@@ -176,7 +180,7 @@ def test_api_routes_still_take_precedence(page_client: TestClient) -> None:
     assert response.json()["erreur"]["code"] == "not_authenticated"
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_referenced_scripts_and_styles_are_served(page_client: TestClient, path: str) -> None:
     parser = parse(page_client.get(path).text)
     scripts = [attrs["src"] for attrs in parser.find("script")]
@@ -194,7 +198,7 @@ def test_referenced_scripts_and_styles_are_served(page_client: TestClient, path:
     assert page_client.get("/static/commun.css").headers["content-type"].startswith("text/css")
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_pages_have_no_inline_script_nor_external_resource(
     page_client: TestClient, path: str
 ) -> None:
@@ -216,7 +220,7 @@ def test_unknown_static_file_is_404(page_client: TestClient) -> None:
 # --- Critère 2 : langue et viewport ------------------------------------------
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_page_language_and_viewport(page_client: TestClient, path: str) -> None:
     html = page_client.get(path).text
     assert '<html lang="fr">' in html
@@ -232,7 +236,7 @@ def test_page_language_and_viewport(page_client: TestClient, path: str) -> None:
 # --- Critère 3 : étiquettes et ordre de tabulation ---------------------------
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_every_field_has_an_associated_label(page_client: TestClient, path: str) -> None:
     parser = parse(page_client.get(path).text)
     label_targets = [attrs.get("for") for attrs in parser.find("label")]
@@ -241,7 +245,10 @@ def test_every_field_has_an_associated_label(page_client: TestClient, path: str)
         for name, attrs in parser.elements
         if name in ("input", "select", "textarea")
     ]
-    assert fields
+    if path in PAGES:
+        # Les écrans de la session 06 ont tous des champs ; « Mes
+        # réservations » n'en a aucun dans son HTML.
+        assert fields
     ids = [attrs.get("id") for _, attrs in parser.elements if attrs.get("id")]
     assert len(ids) == len(set(ids)), "identifiants en double"
     for name, attrs in fields:
@@ -252,7 +259,7 @@ def test_every_field_has_an_associated_label(page_client: TestClient, path: str)
         assert target in ids, f"<label for={target!r}> ne vise aucun élément"
 
 
-@pytest.mark.parametrize("path", PAGES)
+@pytest.mark.parametrize("path", ALL_PAGES)
 def test_no_positive_tabindex(page_client: TestClient, path: str) -> None:
     parser = parse(page_client.get(path).text)
     for name, attrs in parser.elements:
