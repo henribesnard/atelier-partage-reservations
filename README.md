@@ -37,7 +37,20 @@ Une fois le serveur lancé, ouvrez `http://127.0.0.1:8000/` dans un navigateur d
 - **Connexion** (`/connexion`) : identifiant et mot de passe d'un compte de démonstration (voir ci-dessous). Après une connexion réussie, l'écran Disponibilité s'affiche. En cas d'échec, un message neutre (« Identifiant ou mot de passe incorrect. ») s'affiche sans préciser lequel des deux est faux. Si la session a expiré, l'écran l'indique.
 - **Disponibilité** (`/disponibilite`) : filtre par type (toutes les ressources, salles ou équipements) et par période (date de début et date de fin, 31 jours au plus ; par défaut, la journée en cours). Pour chaque ressource active et chaque jour, la page liste les demi-heures de 08 h 00 à 22 h 00, heure de Paris, avec la mention « Libre » ou « Occupé ». Le nom du réservant et la note ne sont jamais affichés. Les états chargement, liste vide, erreur réseau et session expirée ont chacun leur message.
 
-La barre de navigation des écrans connectés affiche le nom de l'utilisateur et un bouton **Se déconnecter**, qui ferme la session côté serveur (`POST /api/v1/auth/logout`) puis revient à l'écran de connexion. Sans session valide, ou si la session expire (8 heures sans activité), toute page connectée renvoie vers `/connexion`.
+- **Nouvelle réservation** (`/nouvelle-reservation`) : voir « Parcours membre » ci-dessous.
+- **Mes réservations** (`/mes-reservations`) : voir « Parcours membre » ci-dessous.
+
+La barre de navigation des écrans connectés donne accès à **Disponibilité**, **Nouvelle réservation** et **Mes réservations**, affiche le nom de l'utilisateur et un bouton **Se déconnecter**, qui ferme la session côté serveur (`POST /api/v1/auth/logout`) puis revient à l'écran de connexion. Sans session valide, ou si la session expire (8 heures sans activité), toute page connectée renvoie vers `/connexion`.
+
+### Parcours membre
+
+1. **Choisir** (`/nouvelle-reservation`) : cochez une à dix ressources actives (les ressources archivées ne sont pas proposées), choisissez la date et l'heure de début, de 08 h 00 à 21 h 30 par pas de 30 minutes. La fin, calculée automatiquement, est affichée (début + 30 minutes) : une réservation dure toujours une demi-heure, heure de Paris. Une note facultative de 500 caractères au plus peut être ajoutée ; elle n'est visible que par vous et l'administration.
+2. **Vérifier** : le bouton **Vérifier la réservation** n'envoie rien ; il affiche un résumé (ressources, date, heures, note). **Modifier** revient au formulaire ; tout changement de choix masque le résumé.
+3. **Confirmer** : seul le bouton **Confirmer la réservation** du résumé enregistre la réservation (`POST /api/v1/bookings`). En cas de succès, un message le confirme avec un lien **Voir mes réservations**. Si une ressource est déjà prise sur ce créneau, la page cite seulement les ressources indisponibles, sans rien dire des autres réservations, et rien n'est enregistré (la demande porte sur toutes les ressources ou sur aucune).
+4. **Consulter** (`/mes-reservations`) : vos réservations sont réparties entre **À venir** (réservations confirmées non terminées) et **Historique** (réservations terminées ou annulées, la plus récente d'abord). Chaque réservation indique son état en toutes lettres : **Confirmée**, **En cours**, **Terminée** ou **Annulée**. Un administrateur n'y voit que les réservations dont il est l'auteur.
+5. **Annuler** : le bouton **Annuler la réservation** n'apparaît que pour une réservation confirmée qui n'a pas commencé. Il demande une confirmation, puis affiche soit « Réservation annulée », soit le message d'erreur renvoyé par l'API (par exemple si la réservation a commencé entre-temps). L'annulation conserve la réservation dans l'historique et libère le créneau.
+
+Chaque écran annonce ses états (chargement, liste vide, conflit, erreur réseau, succès) par un texte français dans une zone lue par les lecteurs d'écran. L'état « En cours » ou « Terminée » se déduit de l'heure de l'ordinateur ; c'est toujours le serveur qui décide si une annulation est encore possible.
 
 Les pages sont servies sans session mais ne contiennent aucune donnée : c'est l'API qui contrôle la session, le rôle et le jeton anti-CSRF à chaque appel.
 
