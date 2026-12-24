@@ -33,7 +33,8 @@ from tests.test_pages_connexion_disponibilite import (
 )
 
 MEMBER_PAGES = ["/nouvelle-reservation", "/mes-reservations"]
-CONNECTED_PAGES = ["/disponibilite", *MEMBER_PAGES]
+# La page d'administration (session 10) garde la même navigation.
+CONNECTED_PAGES = ["/disponibilite", *MEMBER_PAGES, "/administration"]
 NAV_LINKS = {
     "/disponibilite": "Disponibilité",
     "/nouvelle-reservation": "Nouvelle réservation",

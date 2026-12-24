@@ -412,3 +412,55 @@ textarea:focus-visible {
 .etat-cancelled {
   background: #fbe9e9;
 }
+
+/* Parcours administrateur (session 10). */
+[hidden] {
+  display: none !important;
+}
+
+.section-admin {
+  margin: 0 0 2rem;
+}
+
+.section-admin h2 {
+  font-size: 1.25rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.reservation-auteur {
+  margin: 0.25rem 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pagination .aide {
+  margin: 0;
+}
+
+.dialogue {
+  max-width: min(28rem, calc(100% - 2rem));
+  padding: 1rem;
+  border: 2px solid #0b5394;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+}
+
+.dialogue::backdrop {
+  background: rgba(27, 31, 36, 0.5);
+}
+
+.dialogue h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.dialogue p {
+  overflow-wrap: anywhere;
+}

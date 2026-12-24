@@ -8,7 +8,8 @@ Ces tests ne figent ni la liste complète des fichiers de ``app/static/`` ni
 le contenu exact de la navigation : les sessions 09 et 10 y ajoutent des
 pages et des liens. Les règles générales (en-têtes, langue, ``viewport``,
 libellés, absence de script en ligne et de donnée) s'appliquent à toutes les
-pages de ``ALL_PAGES`` ; la session 09 y a ajouté ses deux écrans.
+pages de ``ALL_PAGES`` ; la session 09 y a ajouté ses deux écrans et la
+session 10 l'écran d'administration.
 """
 
 from __future__ import annotations
@@ -25,8 +26,9 @@ from app.db import connect
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
 PAGES = ["/connexion", "/disponibilite"]
-# Toutes les pages servies : écrans de la session 06 et parcours membre (09).
-ALL_PAGES = PAGES + ["/nouvelle-reservation", "/mes-reservations"]
+# Toutes les pages servies : écrans de la session 06, parcours membre (09)
+# et administration (10).
+ALL_PAGES = PAGES + ["/nouvelle-reservation", "/mes-reservations", "/administration"]
 VIEWPORT = "width=device-width, initial-scale=1"
 
 # Note et réservant fictifs, insérés pour vérifier qu'aucune page ne les montre.

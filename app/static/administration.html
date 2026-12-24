@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration – Atelier partagé</title>
+  <link rel="stylesheet" href="/static/commun.css">
+</head>
+<body>
+  <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+  <header class="entete">
+    <p class="marque">Atelier partagé</p>
+    <nav class="navigation" aria-label="Navigation principale">
+      <ul class="navigation-liens">
+        <li><a href="/disponibilite">Disponibilité</a></li>
+        <li><a href="/nouvelle-reservation">Nouvelle réservation</a></li>
+        <li><a href="/mes-reservations">Mes réservations</a></li>
+        <li id="lien-administration" hidden><a href="/administration" aria-current="page">Administration</a></li>
+      </ul>
+      <p id="utilisateur" class="utilisateur"></p>
+      <button id="deconnexion" type="button" class="bouton">Se déconnecter</button>
+    </nav>
+  </header>
+  <main id="contenu" class="page" tabindex="-1">
+    <h1>Administration</h1>
+    <p id="etat" class="message" role="status" aria-live="polite">Vérification de vos droits…</p>
+    <p id="acces-refuse" class="message message-erreur" hidden>Accès réservé aux administrateurs. Votre compte ne permet pas d'utiliser cette page.</p>
+
+    <div id="zone-administration" hidden>
+      <section class="section-admin" aria-labelledby="titre-reservations">
+        <h2 id="titre-reservations" tabindex="-1">Réservations de l'atelier</h2>
+        <p class="aide">Réservations de tous les membres, heures de Paris, 100 par page. Laissez les dates vides pour tout afficher, ou choisissez une période de 31 jours au plus.</p>
+        <form id="filtres-reservations" class="formulaire filtres" novalidate>
+          <div class="champ">
+            <label for="filtre-ressource">Ressource (archivées comprises)</label>
+            <select id="filtre-ressource" name="ressource">
+              <option value="">Toutes les ressources</option>
+            </select>
+          </div>
+          <div class="champ">
+            <label for="filtre-debut">Du (date de début)</label>
+            <input id="filtre-debut" name="debut" type="date">
+          </div>
+          <div class="champ">
+            <label for="filtre-fin">Au (date de fin, 31 jours au plus)</label>
+            <input id="filtre-fin" name="fin" type="date">
+          </div>
+          <div class="champ">
+            <label for="filtre-etat">État</label>
+            <select id="filtre-etat" name="etat">
+              <option value="">Tous les états</option>
+              <option value="confirmee">Confirmées</option>
+              <option value="annulee">Annulées</option>
+            </select>
+          </div>
+          <button type="submit" class="bouton bouton-principal">Afficher</button>
+        </form>
+        <p id="etat-reservations" class="message" role="status" aria-live="polite"></p>
+        <p id="message-reservations" class="message" role="status" aria-live="polite"></p>
+        <ul id="liste-reservations" class="liste-reservations" aria-label="Réservations de l'atelier"></ul>
+        <div class="actions pagination">
+          <button id="page-precedente" type="button" class="bouton" disabled>Page précédente</button>
+          <p id="pagination-info" class="aide"></p>
+          <button id="page-suivante" type="button" class="bouton" disabled>Page suivante</button>
+        </div>
+      </section>
+
+      <section class="section-admin" aria-labelledby="titre-creation">
+        <h2 id="titre-creation">Créer une ressource</h2>
+        <form id="formulaire-ressource" class="formulaire groupe" novalidate>
+          <div class="champ">
+            <label for="ressource-type">Type</label>
+            <select id="ressource-type" name="type">
+              <option value="salle">Salle</option>
+              <option value="equipement">Équipement</option>
+            </select>
+          </div>
+          <div class="champ">
+            <label for="ressource-nom">Nom (obligatoire, 100 caractères au plus)</label>
+            <input id="ressource-nom" name="name" type="text" maxlength="100" required autocomplete="off">
+          </div>
+          <div class="champ">
+            <label for="ressource-description">Description (1 000 caractères au plus)</label>
+            <textarea id="ressource-description" name="description" rows="3" maxlength="1000"></textarea>
+          </div>
+          <div class="champ">
+            <label for="ressource-capacite">Capacité indicative (facultative)</label>
+            <input id="ressource-capacite" name="capacity" type="number" min="1" step="1" inputmode="numeric">
+          </div>
+          <div id="champ-usage" class="champ">
+            <label for="ressource-usage">Informations d'usage de la salle (500 caractères au plus)</label>
+            <textarea id="ressource-usage" name="usage_info" rows="3" maxlength="500"></textarea>
+          </div>
+          <button id="creer-ressource" type="submit" class="bouton bouton-principal">Créer la ressource</button>
+          <p id="message-creation" class="message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="section-admin" aria-labelledby="titre-ressources">
+        <h2 id="titre-ressources">Ressources</h2>
+        <p class="aide">Une ressource archivée ne peut plus être réservée ; ses réservations restent consultables. L'archivage est définitif dans cette version.</p>
+        <p id="etat-ressources" class="message" role="status" aria-live="polite"></p>
+        <p id="message-ressources" class="message" role="status" aria-live="polite"></p>
+        <ul id="liste-ressources-admin" class="liste-reservations" aria-label="Ressources de l'atelier"></ul>
+      </section>
+    </div>
+
+    <dialog id="dialogue-annulation" class="dialogue" aria-labelledby="dialogue-annulation-titre" aria-describedby="dialogue-annulation-texte">
+      <h2 id="dialogue-annulation-titre">Annuler cette réservation ?</h2>
+      <p id="dialogue-annulation-texte"></p>
+      <div class="actions">
+        <button id="confirmer-annulation" type="button" class="bouton bouton-principal">Confirmer l'annulation</button>
+        <button id="abandon-annulation" type="button" class="bouton">Garder la réservation</button>
+      </div>
+    </dialog>
+
+    <dialog id="dialogue-archivage" class="dialogue" aria-labelledby="dialogue-archivage-titre" aria-describedby="dialogue-archivage-texte">
+      <h2 id="dialogue-archivage-titre">Archiver cette ressource ?</h2>
+      <p id="dialogue-archivage-texte"></p>
+      <div class="actions">
+        <button id="confirmer-archivage" type="button" class="bouton bouton-principal">Confirmer l'archivage</button>
+        <button id="abandon-archivage" type="button" class="bouton">Ne pas archiver</button>
+      </div>
+    </dialog>
+  </main>
+  <script src="/static/commun.js"></script>
+  <script src="/static/administration.js"></script>
+</body>
+</html>
