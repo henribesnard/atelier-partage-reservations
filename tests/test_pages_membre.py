@@ -393,8 +393,10 @@ def test_only_the_confirm_button_posts_the_booking() -> None:
     # Un seul appel à POST /bookings, dans confirmBooking, branché sur le
     # bouton « Confirmer la réservation » du résumé.
     assert source.count("'/bookings'") == 1
-    assert "A.api('/bookings', { method: 'POST', body: request.body })" in function_body(
-        source, "confirmBooking"
+    # Session 17 : l'appel est borné à CONFIRM_TIMEOUT_MS (15 secondes).
+    assert (
+        "A.api('/bookings', { method: 'POST', body: request.body, timeoutMs: CONFIRM_TIMEOUT_MS })"
+        in function_body(source, "confirmBooking")
     )
     assert "confirmButton.addEventListener('click', confirmBooking)" in source
     assert source.count("confirmBooking") == 2
@@ -684,6 +686,12 @@ def test_state_texts_are_distinct_french_texts() -> None:
         "succès réservation": ("Réservation confirmée : ", new_booking),
         "succès annulation": ("Réservation annulée : le créneau du ", my_bookings),
         "échec annulation": ("Annulation impossible : ", my_bookings),
+        # Session 17 (retour 5) : échec réseau ou délai dépassé à la confirmation.
+        "résultat inconnu": (
+            "Résultat inconnu : la réponse du serveur n\\'est pas arrivée et la réservation "
+            "a pu être enregistrée. Vérifiez « Mes réservations » avant de recommencer. ",
+            new_booking,
+        ),
     }
     for key, (text, source) in texts.items():
         assert text in source, key

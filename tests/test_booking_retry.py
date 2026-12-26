@@ -196,3 +196,15 @@ def test_resource_loading_keeps_generic_network_message() -> None:
     source = js("nouvelle-reservation.js")
     assert "A.MESSAGES.network" in function_body(source, "showError")
     assert "showError(error)" in function_body(source, "loadResources")
+
+
+# --- Critère 6 : README, parcours membre ----------------------------------------------
+
+
+def test_readme_member_journey_describes_unknown_result() -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    journey = readme[readme.index("### Parcours membre") : readme.index("### Parcours administrateur")]
+    assert "résultat inconnu" in journey
+    assert "15 secondes" in journey
+    assert "vérifier **Mes réservations** avant de recommencer" in journey
+    assert "doublon" in journey

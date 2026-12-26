@@ -19,6 +19,16 @@
  * Un début égal à now reste proposé, comme l'accepte l'API. L'horloge du
  * navigateur ne sert qu'à proposer la date et l'heure par défaut ; l'API
  * reste juge et sa réponse 400 slot_in_past est affichée si elle survient.
+ *
+ * Résultat inconnu (session 17, retour 5) : POST /api/v1/bookings est borné
+ * à CONFIRM_TIMEOUT_MS (15 secondes, AbortController de commun.js). Si
+ * l'appel échoue faute de réseau ou si la réponse n'arrive pas à temps, la
+ * réservation a pu être enregistrée : la page dit que le résultat est
+ * inconnu et invite, avec un lien, à vérifier « Mes réservations » avant de
+ * recommencer. Le résumé est masqué pour éviter un nouvel envoi direct ; une
+ * seconde demande identique serait de toute façon refusée (409
+ * booking_conflict) sans créer de doublon. Le chargement des ressources et
+ * les autres écrans gardent le message réseau générique de commun.js.
  */
 (function () {
   'use strict';
@@ -32,6 +42,8 @@
   var NOTE_MAX_LENGTH = 500;
   var DAY_MS = 24 * 60 * 60 * 1000;
   var MY_BOOKINGS_PAGE = '/mes-reservations';
+  // Délai maximal d'attente de la réponse à « Confirmer la réservation ».
+  var CONFIRM_TIMEOUT_MS = 15000;
 
   var TYPE_LABELS = { salle: 'Salle', equipement: 'Équipement' };
 
@@ -57,6 +69,8 @@
     notFoundPrefix: 'Ces ressources n\'existent plus : ',
     nothingSaved: '. Aucune réservation n\'a été enregistrée.',
     failedPrefix: 'La réservation n\'a pas été enregistrée : ',
+    unknownResult: 'Résultat inconnu : la réponse du serveur n\'est pas arrivée et la réservation a pu être enregistrée. Vérifiez « Mes réservations » avant de recommencer. ',
+    unknownLink: 'Vérifier Mes réservations',
     noNote: 'Aucune note'
   };
 
@@ -434,6 +448,19 @@
     showError(error);
   }
 
+  /*
+   * Échec réseau ou délai dépassé pendant l'envoi : le serveur a pu
+   * enregistrer la réservation. La zone d'état (aria-live) affiche le texte
+   * dédié suivi d'un lien vers « Mes réservations » ; le résumé est masqué.
+   */
+  function showUnknownResult() {
+    hideSummary();
+    showStatus(TEXTS.unknownResult);
+    var link = A.createElement('a', TEXTS.unknownLink);
+    link.href = MY_BOOKINGS_PAGE;
+    status.appendChild(link);
+  }
+
   function showSuccess(booking, request) {
     var names = booking && Array.isArray(booking.resources)
       ? booking.resources.map(function (resource) { return resource.name; }).join(', ')
@@ -462,7 +489,7 @@
     confirmButton.disabled = true;
     editButton.disabled = true;
     showStatus(TEXTS.sending);
-    A.api('/bookings', { method: 'POST', body: request.body }).then(
+    A.api('/bookings', { method: 'POST', body: request.body, timeoutMs: CONFIRM_TIMEOUT_MS }).then(
       function (booking) {
         sending = false;
         editButton.disabled = false;
@@ -473,6 +500,11 @@
         sending = false;
         editButton.disabled = false;
         confirmButton.disabled = false;
+        if (error && error.kind === 'network') {
+          // Pas de réponse : résultat inconnu, jamais le message générique.
+          showUnknownResult();
+          return;
+        }
         if (error && error.kind === 'api') {
           // La demande refusée n'est pas renvoyée telle quelle.
           hideSummary();

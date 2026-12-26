@@ -99,7 +99,8 @@
 
   /*
    * Appel brut de l'API. options : method, body (objet envoyé en JSON),
-   * csrf (jeton à joindre), redirectOn401 (true par défaut).
+   * csrf (jeton à joindre), redirectOn401 (true par défaut), timeoutMs
+   * (délai maximal de réponse, aucun par défaut).
    * Résout avec le corps JSON (null pour 204) ; rejette avec ApiCallError.
    */
   function request(path, options) {
@@ -116,9 +117,38 @@
     }
     var redirectOn401 = options.redirectOn401 !== false;
 
+    // Délai facultatif (options.timeoutMs, en millisecondes) : passé ce
+    // délai sans réponse complète, l'appel est interrompu (AbortController)
+    // et rejeté comme une erreur réseau, avec timedOut = true. Sans délai,
+    // l'appel n'est pas borné (comportement par défaut inchangé).
+    var timeoutMs = Number(options.timeoutMs) || 0;
+    var timer = null;
+    var timedOut = false;
+    if (timeoutMs > 0 && typeof AbortController === 'function') {
+      var controller = new AbortController();
+      init.signal = controller.signal;
+      timer = setTimeout(function () {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+    function stopTimer() {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    }
+    function networkError() {
+      stopTimer();
+      var error = new ApiCallError('network', MESSAGES.network);
+      error.timedOut = timedOut;
+      return error;
+    }
+
     return fetch(API + path, init).then(
       function (response) {
         return readJson(response).then(function (body) {
+          stopTimer();
           if (response.ok) {
             return body;
           }
@@ -127,10 +157,17 @@
             redirectToLogin(options.expiredOn401 !== false);
           }
           throw error;
+        }, function (readError) {
+          // Corps interrompu par le délai : résultat de l'appel inconnu.
+          if (timedOut) {
+            throw networkError();
+          }
+          stopTimer();
+          throw readError;
         });
       },
       function () {
-        throw new ApiCallError('network', MESSAGES.network);
+        throw networkError();
       }
     );
   }
