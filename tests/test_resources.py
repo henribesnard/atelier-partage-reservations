@@ -550,3 +550,99 @@ def test_archiving_keeps_bookings_and_links(admin_client: TestClient, db_path: P
     assert [tuple(r) for r in room_links_after] == [tuple(r) for r in room_links_before]
     statuses = [r[0] for r in _query(db_path, "SELECT status FROM booking ORDER BY id")]
     assert statuses == ["confirmee", "annulee"]
+
+
+# --- Session 13 : nom sans caractère visible refusé (retour 6) --------------
+
+
+def _assert_name_empty(response) -> dict[str, Any]:
+    """`400` avec le code `name_empty` sur `body.name` et un message en français."""
+    error = _assert_error(response, 400)
+    assert error["erreur"]["details"] == [{"location": "body.name", "type": "name_empty"}]
+    assert error["erreur"]["message"].startswith("Requête invalide")
+    return error
+
+
+def test_retour_6_name_of_only_zero_width_spaces_is_refused(
+    admin_client: TestClient, db_path: Path
+) -> None:
+    before = _count(db_path, "resource")
+
+    response = admin_client.post(RESOURCES_URL, json=_valid_room(name="\u200b"))
+
+    _assert_name_empty(response)
+    assert _count(db_path, "resource") == before
+
+
+# Noms sans aucun caractère visible : espaces (U+0020, U+00A0, U+3000),
+# caractères de format (U+200B, U+200C, U+200D, U+2060, U+FEFF), marque
+# combinante seule (U+0301) et mélanges de ces caractères.
+INVISIBLE_NAMES = [
+    " ",
+    "\u00a0",
+    "\u3000",
+    " \u00a0\u3000 ",
+    "\u200b",
+    "\u200c",
+    "\u200d",
+    "\u2060",
+    "\ufeff",
+    "\u0301",
+    "\u200b\u0301",
+    " \u2060\ufeff\u00a0",
+]
+INVISIBLE_IDS = [
+    "U+0020",
+    "U+00A0",
+    "U+3000",
+    "espaces-mix",
+    "U+200B",
+    "U+200C",
+    "U+200D",
+    "U+2060",
+    "U+FEFF",
+    "U+0301",
+    "U+200B+U+0301",
+    "espaces+format",
+]
+
+
+@pytest.mark.parametrize("name", INVISIBLE_NAMES, ids=INVISIBLE_IDS)
+def test_name_without_visible_character_is_refused(
+    admin_client: TestClient, db_path: Path, name: str
+) -> None:
+    before = _count(db_path, "resource")
+
+    response = admin_client.post(RESOURCES_URL, json=_valid_room(name=name))
+
+    _assert_name_empty(response)
+    assert _count(db_path, "resource") == before
+
+
+@pytest.mark.parametrize(
+    "name", ["Perceuse", "Atelier vélo", "Salle 東", "3D", "#1", "e\u0301"]
+)
+def test_name_with_visible_character_is_accepted(
+    admin_client: TestClient, name: str
+) -> None:
+    response = admin_client.post(RESOURCES_URL, json=_valid_room(name=name))
+
+    assert response.status_code == 201, response.text
+    assert response.json()["name"] == name
+    listed = admin_client.get(RESOURCES_URL).json()["resources"]
+    assert [r["name"] for r in listed if r["id"] == response.json()["id"]] == [name]
+
+
+def test_description_or_usage_info_of_only_zero_width_space_is_accepted(
+    admin_client: TestClient,
+) -> None:
+    # La règle de visibilité ne vise que le nom (session 13, critère 4) :
+    # un U+200B seul dans la description ou les informations d'usage reste
+    # accepté et relu à l'identique, comme avant la session.
+    response = admin_client.post(
+        RESOURCES_URL, json=_valid_room(description="\u200b", usage_info="\u200b")
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["description"] == "\u200b"
+    assert response.json()["usage_info"] == "\u200b"

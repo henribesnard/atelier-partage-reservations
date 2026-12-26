@@ -28,10 +28,17 @@ Mise en œuvre :
   lit ``query_string`` et ``raw_path`` en octets et marque la requête ;
   ``ProtectedRoute`` refuse la requête marquée après le contrôle d'accès,
   pour que l'ordre documenté (``401``, ``403``, puis ``400``) soit tenu.
+
+Règle de visibilité du nom d'une ressource (session 13, retour 6) : un nom
+est visible s'il contient au moins un caractère des catégories Unicode
+``L*`` (lettre), ``N*`` (chiffre), ``P*`` (ponctuation) ou ``S*`` (symbole),
+calculées avec ``unicodedata.category`` (``has_visible_character``) ; sinon
+``POST /api/v1/resources`` renvoie ``400`` avec le code ``name_empty``.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Collection
 from typing import Any
 from urllib.parse import unquote_to_bytes
@@ -53,6 +60,24 @@ SCOPE_KEY = "atelier.invalid_text_location"
 
 # Caractères de contrôle admis dans un texte sur plusieurs lignes.
 LINE_CHARACTERS = frozenset("\n\r\t")
+
+# Préfixes des catégories Unicode d'un caractère « visible » : lettre
+# (``L*``), chiffre (``N*``), ponctuation (``P*``) ou symbole (``S*``).
+VISIBLE_CATEGORY_PREFIXES = frozenset({"L", "N", "P", "S"})
+
+
+def has_visible_character(value: str) -> bool:
+    """``True`` si ``value`` contient au moins un caractère visible.
+
+    Un caractère est visible quand sa catégorie Unicode commence par
+    ``L`` (lettre), ``N`` (chiffre), ``P`` (ponctuation) ou ``S`` (symbole).
+    Les espaces, caractères de format (U+200B à U+200D, U+2060, U+FEFF),
+    marques combinantes seules (U+0301…) et autres caractères sans glyphe
+    ne rendent pas un texte visible.
+    """
+    return any(
+        unicodedata.category(char)[0] in VISIBLE_CATEGORY_PREFIXES for char in value
+    )
 
 
 def _is_refused(char: str, multiline: bool) -> bool:

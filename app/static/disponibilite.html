@@ -42,9 +42,10 @@
       </div>
       <button type="submit" class="bouton bouton-principal">Afficher</button>
     </form>
-    <p class="aide">Créneaux d'une demi-heure, de 08 h 00 à 22 h 00, heure de Paris.</p>
+    <p class="aide">Créneaux d'une demi-heure, de 08 h 00 à 22 h 00, heure de Paris. Un créneau déjà commencé ou terminé, selon l'heure du serveur, est indiqué « Passé ».</p>
     <p id="etat" class="message" role="status" aria-live="polite">Chargement des disponibilités…</p>
     <p id="periode" class="periode"></p>
+    <p id="heure-reference" class="periode"></p>
     <ul id="liste-ressources" class="liste-ressources" aria-label="Disponibilité par ressource"></ul>
   </main>
   <script src="/static/commun.js"></script>

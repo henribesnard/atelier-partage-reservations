@@ -26,6 +26,7 @@ from app.text_rules import (
     INVALID_TEXT_MESSAGE,
     find_invalid_payload_text,
     find_invalid_url_text,
+    has_visible_character,
     is_valid_text,
 )
 from tests.conftest import DEMO_PASSWORDS
@@ -602,3 +603,66 @@ def test_middleware_marks_scope(scope_extra: dict[str, Any], expected: str | Non
     scope = {"type": "http", "path": "/api/v1/resources", **scope_extra}
     asyncio.run(InvalidTextMiddleware(inner)(scope, None, None))
     assert seen == [expected]
+
+
+# --- Session 13 : visibilité d'un nom de ressource (retour 6) -------------
+
+
+# Textes contenant au moins un caractère visible : lettre, chiffre,
+# ponctuation ou symbole Unicode (catégories L*, N*, P*, S*).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Perceuse",
+        "Atelier vélo",
+        "Salle 東",
+        "3D",
+        "#1",
+        "e\u0301",
+        "Imprimante 3D 🖨",
+        "a b",
+        "Salle\u200bn°1",  # U+200B au milieu, mais un glyphe visible ailleurs
+    ],
+)
+def test_text_with_a_visible_character(text: str) -> None:
+    assert has_visible_character(text)
+
+
+# Textes sans aucun caractère visible : vide, espaces (U+0020, U+00A0,
+# U+3000), caractères de format (U+200B à U+200D, U+2060, U+FEFF), marque
+# combinante seule (U+0301) et mélanges.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        " ",
+        "\u00a0",
+        "\u3000",
+        " \u00a0\u3000 ",
+        "\u200b",
+        "\u200c",
+        "\u200d",
+        "\u2060",
+        "\ufeff",
+        "\u0301",
+        "\u200b\u0301",
+        " \u2060\ufeff\u00a0",
+    ],
+    ids=[
+        "vide",
+        "U+0020",
+        "U+00A0",
+        "U+3000",
+        "espaces-mix",
+        "U+200B",
+        "U+200C",
+        "U+200D",
+        "U+2060",
+        "U+FEFF",
+        "U+0301",
+        "U+200B+U+0301",
+        "espaces+format",
+    ],
+)
+def test_text_without_any_visible_character(text: str) -> None:
+    assert not has_visible_character(text)

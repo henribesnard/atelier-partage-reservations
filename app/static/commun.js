@@ -262,6 +262,26 @@
     return parts.year + '-' + parts.month + '-' + parts.day;
   }
 
+  /*
+   * Date et heure de Paris d'un instant ISO 8601 (par exemple le champ now
+   * de GET /api/v1/availability), au format 'AAAA-MM-JJTHH:MM:SS', ou null
+   * s'il est illisible. Deux valeurs de ce format se comparent comme des
+   * chaînes ; les créneaux (08 h 00 à 22 h 00) ne tombent jamais dans
+   * l'heure répétée du changement d'heure. Les décalages de Paris étant des
+   * heures entières, les secondes sont celles de l'instant UTC.
+   */
+  function parisDateTimeKey(value) {
+    var time = typeof value === 'string' ? Date.parse(value) : NaN;
+    if (isNaN(time)) {
+      return null;
+    }
+    var date = new Date(time);
+    var parts = parisParts(date);
+    var seconds = date.getUTCSeconds();
+    return parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute
+      + ':' + (seconds < 10 ? '0' + seconds : String(seconds));
+  }
+
   /* --- Navigation commune -------------------------------------------- */
 
   /* Rôle renvoyé par GET /api/v1/auth/me : sert seulement à l'affichage. */
@@ -320,6 +340,7 @@
     formatDateTime: formatDateTime,
     parisParts: parisParts,
     todayInParis: todayInParis,
+    parisDateTimeKey: parisDateTimeKey,
     isAdmin: isAdmin,
     initNavigation: initNavigation
   };

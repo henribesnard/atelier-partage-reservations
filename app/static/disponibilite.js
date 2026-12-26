@@ -4,8 +4,12 @@
  * Filtres : type (salle, equipement ou tous) et période (dates de début et
  * de fin, 31 jours au plus). Pour chaque ressource et chaque jour, la page
  * liste les demi-heures de 08 h 00 à 22 h 00 (heure de Paris) avec le texte
- * « Libre » ou « Occupé ». L'API ne renvoie que les bornes des intervalles
- * occupés : aucun nom de réservant ni aucune note n'est affiché.
+ * « Libre », « Occupé » ou « Passé ». L'API ne renvoie que les bornes des
+ * intervalles occupés : aucun nom de réservant ni aucune note n'est affiché.
+ *
+ * Un créneau est « Passé » quand son début est strictement antérieur à
+ * l'heure du serveur (champ now de la réponse), qu'il soit occupé ou non.
+ * L'horloge du navigateur ne sert qu'à proposer la date par défaut.
  */
 (function () {
   'use strict';
@@ -21,6 +25,11 @@
 
   var FREE = 'Libre';
   var BUSY = 'Occupé';
+  var PAST = 'Passé';
+  var STATE_CLASSES = {};
+  STATE_CLASSES[FREE] = 'creneau creneau-libre';
+  STATE_CLASSES[BUSY] = 'creneau creneau-occupe';
+  STATE_CLASSES[PAST] = 'creneau creneau-passe';
   var TYPE_LABELS = { salle: 'Salle', equipement: 'Équipement' };
 
   var TEXTS = {
@@ -29,7 +38,9 @@
     missingDates: 'Choisissez une date de début et une date de fin.',
     invalidDate: 'Date invalide : utilisez le format JJ/MM/AAAA.',
     endBeforeStart: 'La date de fin doit être égale ou postérieure à la date de début.',
-    periodTooLong: 'La période consultée ne peut pas dépasser 31 jours.'
+    periodTooLong: 'La période consultée ne peut pas dépasser 31 jours.',
+    referencePrefix: 'Heure de référence du serveur : ',
+    referenceSuffix: ' (heure de Paris). Les créneaux déjà commencés sont indiqués « Passé ».'
   };
 
   var form = document.getElementById('filtres');
@@ -38,6 +49,7 @@
   var endInput = document.getElementById('filtre-fin');
   var status = document.getElementById('etat');
   var periodText = document.getElementById('periode');
+  var referenceText = document.getElementById('heure-reference');
   var list = document.getElementById('liste-ressources');
 
   // Seule la dernière demande lancée est affichée.
@@ -50,6 +62,7 @@
   function clearResults() {
     A.clearElement(list);
     A.setText(periodText, '');
+    A.setText(referenceText, '');
   }
 
   /* --- Dates du calendrier (AAAA-MM-JJ), sans fuseau ------------------ */
@@ -148,33 +161,54 @@
     return keys;
   }
 
+  /*
+   * État d'un créneau. slotStart et now sont des dates et heures de Paris
+   * au format 'AAAA-MM-JJTHH:MM:SS' (now : heure du serveur, null si la
+   * réponse ne la donne pas). Le passé l'emporte sur l'occupation ; un
+   * créneau qui commence exactement à now reste réservable.
+   */
+  function slotState(slotStart, isBusy, now) {
+    if (now !== null && slotStart < now) {
+      return PAST;
+    }
+    return isBusy ? BUSY : FREE;
+  }
+
+  function plural(count, singular, pluralText) {
+    return count + ' ' + (count > 1 ? pluralText : singular);
+  }
+
   /* --- Affichage (listes, jamais de tableau horizontal) ---------------- */
 
-  function renderDay(day, busyKeys, open) {
+  function renderDay(day, busyKeys, now, open) {
     var slots = slotsOfDay(day);
-    var busyCount = slots.filter(function (slot) {
-      return busyKeys[slot.key];
-    }).length;
-    var freeCount = slots.length - busyCount;
+    var counts = {};
+    counts[FREE] = 0;
+    counts[BUSY] = 0;
+    counts[PAST] = 0;
+    slots.forEach(function (slot) {
+      slot.state = slotState(slot.key + ':00', Boolean(busyKeys[slot.key]), now);
+      counts[slot.state] += 1;
+    });
+    var dayText = ' — ' + plural(counts[FREE], 'libre', 'libres') + ', '
+      + plural(counts[BUSY], 'occupé', 'occupés');
+    if (counts[PAST] > 0) {
+      dayText += ', ' + plural(counts[PAST], 'passé', 'passés');
+    }
 
     var item = A.createElement('li', null, 'jour');
     var details = A.createElement('details');
     details.open = open;
     var summary = A.createElement('summary');
     summary.appendChild(A.createElement('span', A.formatDate(Date.parse(day + 'T12:00:00Z')), 'jour-date'));
-    summary.appendChild(A.createElement(
-      'span',
-      ' — ' + freeCount + (freeCount > 1 ? ' libres, ' : ' libre, ') + busyCount + (busyCount > 1 ? ' occupés' : ' occupé'),
-      'jour-resume'
-    ));
+    summary.appendChild(A.createElement('span', dayText, 'jour-resume'));
     details.appendChild(summary);
 
     var slotList = A.createElement('ul', null, 'creneaux');
     slots.forEach(function (slot) {
-      var isBusy = Boolean(busyKeys[slot.key]);
-      var slotItem = A.createElement('li', null, isBusy ? 'creneau creneau-occupe' : 'creneau creneau-libre');
+      var slotItem = A.createElement('li', null, STATE_CLASSES[slot.state]);
       slotItem.appendChild(A.createElement('span', slot.start + ' – ' + slot.end, 'creneau-heure'));
-      slotItem.appendChild(A.createElement('span', isBusy ? BUSY : FREE, 'creneau-etat'));
+      slotItem.appendChild(A.createElement('span', slot.state, 'creneau-etat'));
       slotList.appendChild(slotItem);
     });
     details.appendChild(slotList);
@@ -182,14 +216,14 @@
     return item;
   }
 
-  function renderResource(resource, days) {
+  function renderResource(resource, days, now) {
     var busyKeys = busySlotKeys(resource.busy);
     var item = A.createElement('li', null, 'ressource');
     item.appendChild(A.createElement('h2', resource.name, 'ressource-nom'));
     item.appendChild(A.createElement('p', TYPE_LABELS[resource.type] || resource.type, 'ressource-type'));
     var dayList = A.createElement('ul', null, 'jours');
     days.forEach(function (day) {
-      dayList.appendChild(renderDay(day, busyKeys, days.length === 1));
+      dayList.appendChild(renderDay(day, busyKeys, now, days.length === 1));
     });
     item.appendChild(dayList);
     return item;
@@ -203,8 +237,13 @@
       return;
     }
     A.setText(periodText, 'Période : du ' + A.formatDateTime(body.start) + ' au ' + A.formatDateTime(body.end) + '.');
+    // Heure de référence : celle du serveur, jamais celle du navigateur.
+    var now = A.parisDateTimeKey(body.now);
+    if (now !== null) {
+      A.setText(referenceText, TEXTS.referencePrefix + A.formatDateTime(body.now) + TEXTS.referenceSuffix);
+    }
     resources.forEach(function (resource) {
-      list.appendChild(renderResource(resource, days));
+      list.appendChild(renderResource(resource, days, now));
     });
     showStatus(resources.length + (resources.length > 1 ? ' ressources affichées.' : ' ressource affichée.'));
   }

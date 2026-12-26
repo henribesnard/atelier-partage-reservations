@@ -511,6 +511,45 @@ def test_resource_400_returns_a_french_message_shown_by_page(admin_client: TestC
     assert "FIELD_LABELS[detail.location]" in function_body(js(), "fieldsText")
 
 
+def test_created_text_only_in_201_branch_and_400_shows_api_message_with_textcontent() -> None:
+    """Session 13, critère 5 : « Ressource créée » seulement sur un 201.
+
+    Une réponse ``400`` (nom sans caractère visible, par exemple) affiche
+    ``erreur.message`` de l'API dans la zone de message du formulaire
+    (``message-creation``), écrite avec ``textContent``.
+    """
+    source = js()
+    assert source.count("Ressource créée") == 1
+    create = function_body(source, "createResource")
+    call = create.index("A.api('/resources', { method: 'POST', body: body })")
+    success = create.index("function (created)", call)
+    failure = create.index("function (error)", call)
+    success_branch = create[success:failure]
+    error_branch = create[failure:]
+    # « Ressource créée » n'est écrit que dans la branche de la réponse 201.
+    assert "TEXTS.createdPrefix" in success_branch
+    assert "TEXTS.createdPrefix" not in error_branch
+    # La branche d'erreur écrit dans la zone de message du formulaire.
+    assert "createMessage = document.getElementById('message-creation')" in source
+    assert (
+        "A.setText(createMessage, TEXTS.createFailedPrefix + errorText(error) + fieldsText(error))"
+        in error_branch
+    )
+    assert "message message-erreur" in error_branch
+    # errorText reprend le message de l'API (erreur.message du corps d'erreur).
+    assert "return error && error.message ? error.message : A.MESSAGES.unexpected" in function_body(
+        source, "errorText"
+    )
+    commun = js("commun.js")
+    assert "erreur && typeof erreur.message === 'string' ? erreur.message" in function_body(
+        commun, "errorFromBody"
+    )
+    # Le texte est écrit avec textContent, jamais interprété comme du HTML.
+    assert "textContent" in function_body(commun, "setText")
+    for forbidden in FORBIDDEN_JS:
+        assert forbidden not in source
+
+
 # --- Critère 6 : archivage avec confirmation explicite -----------------------------------------
 
 

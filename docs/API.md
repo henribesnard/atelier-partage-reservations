@@ -241,7 +241,7 @@ Corps JSON (aucun autre champ n'est accepté) :
 | Champ | Obligatoire | Règle |
 | --- | --- | --- |
 | `type` | oui | `salle` ou `equipement`. |
-| `name` | oui | Texte, rogné ; 1 à 100 caractères après rognage. |
+| `name` | oui | Texte, rogné ; 1 à 100 caractères après rognage ; au moins un caractère **visible** : lettre, chiffre, ponctuation ou symbole Unicode (catégories `L*`, `N*`, `P*`, `S*`). Un nom vide ou fait uniquement d'espaces, de caractères de format (U+200B à U+200D, U+2060, U+FEFF), de marques combinantes seules (U+0301) ou d'autres caractères sans glyphe est refusé (`name_empty`). |
 | `description` | oui | Texte, rogné ; 1 000 caractères au plus après rognage (peut être vide). Saut de ligne, retour chariot et tabulation admis ; tout autre caractère de contrôle refusé (`invalid_text`). |
 | `capacity` | non | Entier JSON ≥ 1, ou `null`. Ni décimal (`2.0`), ni texte (`"4"`), ni booléen. |
 | `usage_info` | non | Salle uniquement. Texte, rogné ; 500 caractères au plus ; vide après rognage, il est enregistré à `null`. Toute valeur non `null` sur un `equipement` est refusée. |
@@ -256,7 +256,7 @@ Réponse `201` : la ressource créée (représentation ci-dessus, `status` `acti
 
 | HTTP | `code` | Cas |
 | --- | --- | --- |
-| `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`role`, `status`, `id`…) ou de mauvais type, nom vide ou trop long, description ou `usage_info` trop longue, `usage_info` sur un équipement, capacité non entière ou inférieure à 1. `details` indique le champ (`body.name`…) et le type d'erreur (`name_empty`, `name_too_long`, `description_too_long`, `usage_info_too_long`, `usage_info_not_allowed`, `capacity_out_of_range`, `int_type`, `extra_forbidden`, `missing`…). |
+| `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`role`, `status`, `id`…) ou de mauvais type, nom vide, sans caractère visible ou trop long, description ou `usage_info` trop longue, `usage_info` sur un équipement, capacité non entière ou inférieure à 1. `details` indique le champ (`body.name`…) et le type d'erreur (`name_empty`, `name_too_long`, `description_too_long`, `usage_info_too_long`, `usage_info_not_allowed`, `capacity_out_of_range`, `int_type`, `extra_forbidden`, `missing`…). |
 | `400` | `invalid_text` | Caractère de contrôle ou caractère Unicode incomplet dans `type`, `name`, `usage_info` ou un nom de champ, caractère de contrôle autre que saut de ligne, retour chariot et tabulation dans `description`, corps non UTF-8 (voir « Textes invalides »). Passe avant toute autre erreur du corps. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide. |
 | `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux. |
@@ -322,6 +322,7 @@ Réponse `200` :
 {
   "start": "2030-06-03T08:00:00+02:00",
   "end": "2030-06-03T22:00:00+02:00",
+  "now": "2030-06-03T10:15:00+02:00",
   "resources": [
     {
       "id": 1,
@@ -337,6 +338,7 @@ Réponse `200` :
 ```
 
 - `start`, `end` : la période demandée, en heure de Paris.
+- `now` : l'instant courant selon l'horloge du serveur, au moment de la réponse, en ISO 8601 avec le décalage de Paris, à la seconde (fractions de seconde tronquées). Il est donné quelle que soit la période demandée, même passée ou future. C'est l'heure de référence de l'interface (session 16, retour 4) : un créneau dont le début est strictement antérieur à `now` est affiché « Passé », qu'il soit occupé ou non, et n'est pas proposé à la réservation ; un créneau qui commence exactement à `now` reste réservable, comme l'accepte `POST /api/v1/bookings` (`slot_in_past` seulement si le début est antérieur à l'instant du serveur).
 - `resources` : triées comme `GET /resources` (type, puis nom, puis identifiant). Chaque ressource porte uniquement `id`, `name`, `type` et `busy`.
 - `busy` : intervalles occupés, triés par début ; liste vide si la ressource est libre sur toute la période. Tout le reste de la période est libre.
 

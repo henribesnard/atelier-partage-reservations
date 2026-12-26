@@ -44,6 +44,25 @@ Au démarrage, l'application ouvre le fichier SQLite (`ATELIER_DB_PATH`, défaut
 
 Une valeur relative de `ATELIER_DB_PATH` s'entend depuis le répertoire courant. Le dossier `data/` est ignoré par git.
 
+### Contrôle de la base au démarrage
+
+Avant d'écrire quoi que ce soit, l'application examine en lecture seule le fichier désigné.
+
+| Fichier désigné | Décision |
+| --- | --- |
+| absent, vide (0 octet), ou base SQLite sans aucune table, index, vue ni déclencheur et `user_version` 0 | **base neuve** acceptée : schéma et données de démonstration créés |
+| base de l'atelier : `user_version` de 1 à la dernière migration connue, tables `user`, `user_session`, `resource`, `booking` et `booking_resource` présentes | **acceptée** : seules les migrations manquantes sont appliquées, les données sont conservées |
+| dossier, fichier qui n'est pas une base SQLite, base d'une autre application (objets de schéma avec `user_version` 0), base de l'atelier incomplète (table manquante), base plus récente que le code, base en mode WAL avec des modifications en attente | **refusée** |
+
+Un refus arrête le serveur avant qu'il n'écoute, avec un code de sortie non nul, sans trace Python et **sans modifier le fichier** (aucun fichier `-journal`, `-wal` ou `-shm` n'est créé à côté). La sortie d'erreur affiche un message qui nomme la cause, par exemple :
+
+```text
+Démarrage refusé : la base contient déjà 1 objet(s) de schéma (tables, index, vues…) d'une autre application et n'a pas de version de l'atelier (user_version 0). Fichier désigné : /chemin/vers/notes.db. Ce fichier n'a pas été modifié. Désignez une base de l'atelier, un fichier absent ou vide avec la variable ATELIER_DB_PATH (défaut : data/atelier.db).
+ERROR:    Application startup failed. Exiting.
+```
+
+Les autres causes affichées : « le chemin désigne un dossier, pas un fichier de base », « le fichier n'est pas une base SQLite », « la base est en version N, plus récente que ce code », « la base est en version N mais il lui manque les tables de l'atelier : … », « le fichier a des modifications en attente dans son journal WAL ». L'application ne répare ni ne convertit une base refusée : désignez un autre fichier.
+
 ### Comptes de démonstration (fictifs)
 
 Ces mots de passe sont fictifs et publics : ils ne servent qu'à la démonstration locale. La base ne stocke que leur empreinte `scrypt`.
@@ -74,7 +93,7 @@ Cette section décrit les parcours membre et administrateur de l'interface web.
 ### Écrans disponibles
 
 - **Connexion** (`/connexion`) : identifiant et mot de passe d'un compte de démonstration (voir ci-dessus). Après une connexion réussie, l'écran Disponibilité s'affiche. En cas d'échec, un message neutre (« Identifiant ou mot de passe incorrect. ») s'affiche sans préciser lequel des deux est faux. Si la session a expiré, l'écran l'indique.
-- **Disponibilité** (`/disponibilite`) : filtre par type (toutes les ressources, salles ou équipements) et par période (date de début et date de fin, 31 jours au plus ; par défaut, la journée en cours). Pour chaque ressource active et chaque jour, la page liste les demi-heures de 08 h 00 à 22 h 00, heure de Paris, avec la mention « Libre » ou « Occupé ». Le nom du réservant et la note ne sont jamais affichés. Les états chargement, liste vide, erreur réseau et session expirée ont chacun leur message.
+- **Disponibilité** (`/disponibilite`) : filtre par type (toutes les ressources, salles ou équipements) et par période (date de début et date de fin, 31 jours au plus ; par défaut, la journée en cours). Pour chaque ressource active et chaque jour, la page liste les demi-heures de 08 h 00 à 22 h 00, heure de Paris, avec la mention « Libre », « Occupé » ou « Passé ». L'heure de référence est celle du serveur, présentée en heure de Paris sous la période affichée (« Heure de référence du serveur : … ») : un créneau dont le début lui est strictement antérieur, déjà commencé ou terminé, est indiqué « Passé », même s'il était occupé ; un créneau qui commence exactement à cette heure reste « Libre » ou « Occupé ». L'horloge de votre appareil ne sert qu'à proposer la journée en cours par défaut. Le nom du réservant et la note ne sont jamais affichés. Les états chargement, liste vide, erreur réseau et session expirée ont chacun leur message.
 - **Nouvelle réservation** (`/nouvelle-reservation`) : voir « Parcours membre » ci-dessous.
 - **Mes réservations** (`/mes-reservations`) : voir « Parcours membre » ci-dessous.
 - **Administration** (`/administration`) : voir « Parcours administrateur » ci-dessous.
@@ -83,7 +102,7 @@ La barre de navigation des écrans connectés donne accès à **Disponibilité**
 
 ### Parcours membre
 
-1. **Choisir** (`/nouvelle-reservation`) : cochez une à dix ressources actives (les ressources archivées ne sont pas proposées), choisissez la date et l'heure de début, de 08 h 00 à 21 h 30 par pas de 30 minutes. La fin, calculée automatiquement, est affichée (début + 30 minutes) : une réservation dure toujours une demi-heure, heure de Paris. Une note facultative de 500 caractères au plus peut être ajoutée ; elle n'est visible que par vous et l'administration.
+1. **Choisir** (`/nouvelle-reservation`) : cochez une à dix ressources actives (les ressources archivées ne sont pas proposées), choisissez la date et l'heure de début, de 08 h 00 à 21 h 30 par pas de 30 minutes. Pour la date choisie, les heures de début déjà passées selon l'heure du serveur sont grisées et ne peuvent pas être choisies ; si le serveur refuse malgré tout un créneau passé, son message est affiché. La fin, calculée automatiquement, est affichée (début + 30 minutes) : une réservation dure toujours une demi-heure, heure de Paris. Une note facultative de 500 caractères au plus peut être ajoutée ; elle n'est visible que par vous et l'administration.
 2. **Vérifier** : le bouton **Vérifier la réservation** n'envoie rien ; il affiche un résumé (ressources, date, heures, note). **Modifier** revient au formulaire ; tout changement de choix masque le résumé.
 3. **Confirmer** : seul le bouton **Confirmer la réservation** du résumé enregistre la réservation (`POST /api/v1/bookings`). En cas de succès, un message le confirme avec un lien **Voir mes réservations**. Si une ressource est déjà prise sur ce créneau, la page cite seulement les ressources indisponibles, sans rien dire des autres réservations, et rien n'est enregistré (la demande porte sur toutes les ressources ou sur aucune).
 4. **Consulter** (`/mes-reservations`) : vos réservations sont réparties entre **À venir** (réservations confirmées non terminées) et **Historique** (réservations terminées ou annulées, la plus récente d'abord). Chaque réservation indique son état en toutes lettres : **Confirmée**, **En cours**, **Terminée** ou **Annulée**. Un administrateur n'y voit que les réservations dont il est l'auteur.
@@ -95,7 +114,7 @@ Connectez-vous avec le compte fictif `admin` : le lien **Administration** appara
 
 1. **Consulter les réservations** : la section « Réservations de l'atelier » liste les réservations de tous les membres, avec le nom affiché de leur auteur, leurs ressources, leur note et leur état (**Confirmée**, **En cours**, **Terminée** ou **Annulée**, avec la date et l'auteur de l'annulation). Filtres : ressource (les ressources archivées sont proposées, avec la mention « archivée »), période (date de début et date de fin, 31 jours au plus ; laissez les deux dates vides pour tout afficher) et état (confirmées ou annulées), puis **Afficher**. Les réservations sont triées par début et présentées 100 par page, avec **Page précédente** et **Page suivante**.
 2. **Annuler une réservation** : chaque réservation confirmée, commencée ou non, propose **Annuler la réservation**. Une boîte de confirmation rappelle l'auteur et le créneau ; seul **Confirmer l'annulation** envoie la demande, **Garder la réservation** ou la touche Échap referment la boîte sans rien changer. Le résultat de l'API est affiché tel quel : « Réservation annulée », ou « Annulation impossible : » suivi du message de l'API (par exemple si la réservation était déjà annulée, `409`). La réservation reste dans l'historique.
-3. **Créer une ressource** : choisissez le type (salle ou équipement), le nom (obligatoire, 100 caractères au plus), la description (1 000 caractères au plus), la capacité indicative facultative (nombre entier) et, pour une salle seulement, les informations d'usage (500 caractères au plus), puis **Créer la ressource**. Si l'API refuse la demande (`400`), son message s'affiche sous le formulaire avec les champs concernés.
+3. **Créer une ressource** : choisissez le type (salle ou équipement), le nom (obligatoire, 100 caractères au plus, et contenant au moins un caractère visible : lettre, chiffre, ponctuation ou symbole Unicode — un nom fait uniquement d'espaces ou de caractères invisibles comme U+200B est refusé par l'API avec `name_empty`), la description (1 000 caractères au plus), la capacité indicative facultative (nombre entier) et, pour une salle seulement, les informations d'usage (500 caractères au plus), puis **Créer la ressource**. Si l'API refuse la demande (`400`), son message s'affiche sous le formulaire avec les champs concernés.
 4. **Archiver une ressource** : la section « Ressources » liste toutes les ressources, actives et archivées. **Archiver** ouvre une boîte de confirmation qui nomme la ressource ; seul **Confirmer l'archivage** l'archive (`POST /api/v1/resources/{id}/archive`), **Ne pas archiver** ou Échap referment la boîte. Une ressource archivée n'est plus proposée à la réservation ; l'archivage ne peut pas être défait dans cette version et l'interface ne propose aucun effacement définitif.
 5. **Historique d'une ressource** : **Voir ses réservations**, sur chaque ressource (archivée ou non), applique le filtre de cette ressource à la liste des réservations.
 
