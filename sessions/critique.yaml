@@ -1,78 +1,68 @@
 manques:
-  - "§ 5 API : aucune route de connexion, de déconnexion ni d'identité courante n'est listée, alors que § 4 (écran Connexion) et § 6 (sessions invalidées à la déconnexion) les exigent."
-  - "RG-02 : le « créneau standard de l'atelier » n'est défini nulle part (pas de pas horaire, de durée minimale ni maximale) ; seule la plage 08 h – 22 h de RG-05 est précisée."
-  - "§ 2 : « gérer les réservations » pour l'administrateur n'est pas détaillé ; seules la consultation filtrée (RG-06) et l'annulation (RG-08) sont décrites."
-  - "RG-01 : « les informations nécessaires à son usage » d'une salle ne sont pas énumérées ; aucun champ précis n'est exigé."
-  - "RG-05, RG-06 et § 7 : la note de réservation est évoquée (« sa note », « note privée », « limitées en taille ») mais n'apparaît pas dans les champs de réservation du § 6, et aucune limite de texte n'est chiffrée (nom, description, note)."
-  - "§ 5 : les « filtres bornés » de `GET /bookings` et l'intervalle de `GET /availability` n'ont ni durée maximale ni pagination chiffrées."
-  - "§ 5 et AC-10 : `GET /resources` ne rend que les ressources actives, mais l'administrateur doit consulter l'historique d'une ressource archivée ; aucune route ni aucun paramètre ne le permet explicitement."
-  - "§ 4 : l'écran Disponibilité filtre par type, alors que `GET /availability` (§ 5) ne prévoit qu'un filtre par liste de ressources."
-  - "§ 6 : aucune durée de vie ni expiration des sessions n'est fixée."
-  - "§ 6 : la protection contre les requêtes inter-sites est exigée sans mécanisme ni code d'erreur associé (le § 7 ne liste pas le cas)."
-  - "§ 1 : aucune stratégie de migration n'est nommée (« les choix de migration … doivent préserver ») ni l'emplacement du fichier SQLite."
-  - "AC-12 : le fonctionnement au clavier et à 390 px n'a pas de moyen de vérification automatisée prévu (pas d'outil de navigateur, pas de Node)."
-  - "§ 2 : aucune gestion des comptes (création de membre) n'est décrite ; seuls les comptes de démonstration existent."
+  - "Version 2 : `spec/SPECIFICATION.md` est inchangé depuis la version 1 (aucune différence entre `1387eee` et `c4397bd` hors `spec/retours-01.md`) ; tout le changement tient dans les dix retours de `spec/retours-01.md`, à couvrir chacun par une nouvelle session (numéros 12 et suivants)."
+  - "Retour 1 : l'attendu laisse le choix entre « 400 ou nettoyage du caractère de contrôle » ; le comportement à tester n'est pas tranché, ni la liste des caractères de contrôle visés (NUL seul, ou tous les caractères de contrôle sauf saut de ligne et tabulation), ni les champs concernés (la note seule, ou tous les textes saisis)."
+  - "Retour 4 : l'heure de référence est « celle de Paris », mais l'horloge n'est pas désignée (horloge du navigateur ou instant fourni par le serveur) ; or les tests ne doivent jamais dépendre de l'heure réelle et l'écran Disponibilité calcule aujourd'hui la journée avec l'horloge du navigateur (`A.todayInParis()` dans `app/static/disponibilite.js`)."
+  - "Retour 4 : le cas d'un créneau qui commence exactement à l'instant courant n'est pas tranché (« déjà commencé ») alors que l'API l'accepte aujourd'hui (`docs/API.md` : « un début égal à l'instant courant est accepté »)."
+  - "Retour 5 : « si la réponse n'arrive pas » n'est pas chiffré (échec de connexion seulement, ou aussi délai d'attente, et lequel) ; le mécanisme qui garantit l'absence de doublon (règle de non-chevauchement existante ou clé d'idempotence stockée) n'est pas fixé, ni ce que l'écran affiche quand la seconde confirmation trouve la réservation déjà créée."
+  - "Retour 6 : « caractère visible » n'est pas défini (espaces, caractères de format U+200B à U+200D, U+2060, U+FEFF, caractères de contrôle, marques combinantes seules) ; le retour ne dit pas si la règle s'applique aussi à la description et aux informations d'usage."
+  - "Retour 7 : « toute route qui reçoit du texte » ne précise pas si les paramètres de requête et les segments de chemin (octets UTF-8 invalides encodés en pourcentage) sont concernés en plus des corps JSON, ni le code d'erreur machine attendu."
+  - "Retours 2 et 8 : le critère qui distingue « une base de l'application » d'une « base étrangère » n'est pas donné (fichier vide, base sans table avec `user_version` 0, base avec des tables mais `user_version` 0, base de l'application en version plus récente, base de l'application à laquelle manque une table)."
+  - "Retours 3 et 8 : « refuse de démarrer, explique pourquoi » ne fixe ni le canal du message (sortie d'erreur, journal), ni le code de sortie du processus, ni l'absence de trace Python, alors qu'un échec du cycle de vie FastAPI fait afficher par uvicorn une trace puis « Application startup failed »."
+  - "Retour 9 : « l'emplacement dans le code » n'est pas précisé (dernière ligne seulement ou pile complète fichier/ligne/fonction) ; le message de l'exception, qui peut contenir une valeur saisie (ex. `ValueError` sur une conversion), n'est pas explicitement exclu."
+  - "Retour 10 : la durée maximale d'une réservation multi-créneaux n'est pas fixée (seule la contrainte « le même jour » est donnée) ; l'ergonomie de choix de la fin (liste des fins possibles, nombre de créneaux) n'est pas décrite ; le sort du code d'erreur `invalid_duration` (aujourd'hui « durée différente de 30 minutes ») n'est pas dit."
 contradictions:
-  - "RG-07 (« Un membre peut annuler une réservation qu'il a créée tant que celle-ci n'a pas commencé ») contredit RG-08 (« Seul un administrateur peut annuler une réservation »). Le § 2 ajoute une troisième lecture : le membre peut « demander leur annulation », ce qui suggère une approbation, pourtant exclue au § 10 (« approbation par un tiers »)."
-  - "§ 1 : la commande de référence `python -m pip install -r requirements-dev.txt` n'installe pas FastAPI ni uvicorn, car `requirements-dev.txt` n'inclut pas `requirements.txt` ; AC-01 échouerait en suivant la documentation à la lettre (la CI, elle, installe les deux fichiers)."
+  - "Retour 10 (« réserver plusieurs créneaux consécutifs en une seule fois ») contredit la décision Q2 du 24/12/2026 (`decisions/2026-12-24-q1-rg-07-et-rg-08-se-contredisent-qui-peut-annuler-une.md` : « pas de réservation de plusieurs créneaux dans cette version »), la suite inscrite dans `sessions/plan.yaml` (« exclue de la v1 par décision du porteur (Q2) ») et le README (« pas de réservation de plusieurs créneaux »). Le retour est d'origine « porteur » et prime : la décision Q2 est retenue comme levée sur ce point seulement (pas de 30 minutes, bornes sur les demi-heures et plage 08 h – 22 h restent)."
+  - "Retour 9 (aucune valeur saisie dans le journal d'erreur) contredit le critère de la session 01 « une exception imprévue … la trace n'apparaît que dans le journal » et la docstring de `app/errors.py` (« La trace complète part dans le journal ») ; `tests/test_errors.py` (lignes 156 à 164) exige `record.exc_info` et le mot `Traceback` dans le journal. Le § 7 de la spécification (« les détails techniques restent dans le journal local ») reste compatible avec le retour."
+  - "Retours 2 et 8 décrivent le même défaut (base étrangère complétée par le schéma de l'atelier) avec deux attendus voisins : « refus explicite de toucher une base qui n'est pas celle de l'atelier » (retour 2) et « refuse de démarrer, explique pourquoi et ne modifie pas le fichier » (retour 8). Ils sont compatibles et couverts par une même session, qui cite les deux."
+  - "Retour 4 (« un créneau déjà commencé n'est jamais présenté comme libre ») et la règle livrée de `validate_slot` (`docs/API.md` : un début égal à l'instant courant est accepté) divergent pour le seul instant d'égalité : l'écran dirait « Passé » d'un créneau que l'API accepte."
 hypotheses:
-  - "Le dépôt contient déjà `tests/test_specification.py` (présence de la spécification, unicité des identifiants AC-xx) : il ne fige aucun comportement applicatif ; il reste inchangé et toute session qui modifierait `spec/SPECIFICATION.md` devra le garder vert."
-  - "`.github/workflows/ci.yml` fige déjà Python 3.12, la commande `python -m pytest --junitxml=junit.xml` et l'artefact `junit` (AC-13) : les sessions l'étendent sans changer ces trois points."
-  - "`requirements-dev.txt` recevra la ligne `-r requirements.txt` pour que la commande documentée du § 1 suffise (AC-01)."
-  - "Les routes d'authentification sont `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` et `GET /api/v1/auth/me`, sous le même préfixe que le § 5."
-  - "`GET /health` est accessible sans session et ne renvoie que l'état du service."
-  - "Un administrateur dispose de toutes les routes membre (dont `POST /bookings`) ; il ne réserve pas au nom d'un autre membre et « gérer les réservations » se limite à consulter, filtrer et annuler."
-  - "Une réservation a deux états stockés : `confirmee` et `annulee` ; « passée » ou « en cours » sont calculés à l'affichage."
-  - "Les instants sont stockés en UTC au format ISO 8601 et convertis vers `Europe/Paris` avec `zoneinfo` ; la dépendance `tzdata` est ajoutée si la base de fuseaux du système manque."
-  - "Les empreintes de mot de passe utilisent `hashlib.scrypt` de la bibliothèque standard (sel aléatoire), sans dépendance supplémentaire ; les mots de passe des comptes fictifs figurent en clair uniquement dans le README."
-  - "Les sessions sont stockées en base (jeton aléatoire `secrets.token_urlsafe`), expirent après 8 heures d'inactivité et sont supprimées à la déconnexion."
-  - "La protection inter-sites repose sur `SameSite=Strict` plus un jeton anti-CSRF envoyé en en-tête pour chaque requête qui modifie l'état ; un jeton absent ou faux renvoie `403`."
-  - "L'exclusion des chevauchements est garantie par une transaction `BEGIN IMMEDIATE` (verrou d'écriture SQLite) qui englobe vérification et écriture, doublée d'un déclencheur SQL qui refuse toute liaison chevauchante ; AC-07 est testé avec deux connexions concurrentes."
-  - "Les clés étrangères de `booking` et `booking_resource` sont en `ON DELETE RESTRICT` ; aucune suppression physique n'est exposée."
-  - "La version du schéma est suivie par `PRAGMA user_version` ; chaque migration est un script SQL appliqué en transaction, sans perte de réservation."
-  - "Le fichier SQLite est `data/atelier.db` par défaut, surchargé par la variable `ATELIER_DB_PATH`, et ignoré par git ; les tests utilisent un fichier temporaire."
-  - 'Les erreurs de validation renvoient `400` (et non le `422` par défaut de FastAPI), avec un corps stable `{"erreur": {"code": "…", "message": "…"}}` : code machine en anglais, message en français.'
-  - "Le corps des réponses de disponibilité liste, par ressource, les intervalles occupés sans auteur ni note ; le conflit `409` cite les identifiants des ressources indisponibles."
-  - "Les catalogues et comptes de démonstration : 2 comptes membres et 1 administrateur, 3 salles et 3 équipements fictifs."
-  - "Le jalon H01 se place après la première tranche démontrable (connexion, catalogue, disponibilité en lecture) et avant les sessions qui assemblent les parcours membre et administrateur complets."
+  - "Les sessions 01 à 11 restent identiques ; les dix retours sont couverts par de nouvelles sessions numérotées à partir de 12, chacune avec un test qui reproduit le défaut avant correction. Les retours 2 et 8 sont couverts par la même session que le retour 3 (contrôle de la base au démarrage)."
+  - "Le plan v2 garde les phases A à E du plan v1 et ajoute une phase « F » (corrections et évolutions de la livraison 1) ; aucun nouveau jalon humain n'est nécessaire (aucun secret, aucun accès externe)."
+  - "Retour 1 et retour 7 : une même règle de saisie s'applique à tous les textes reçus (corps JSON, paramètres de requête, segments de chemin) : un caractère de contrôle (catégorie Unicode `Cc`, sauf saut de ligne, retour chariot et tabulation dans la note et la description), un demi-caractère de substitution isolé (`\\ud800` à `\\udfff`) ou un octet UTF-8 invalide renvoie `400` avec un code stable `invalid_text` et un message en français ; aucun texte n'est nettoyé silencieusement. Sur `POST /auth/login`, ce `400` ne révèle pas si le compte existe."
+  - "Retour 4 : l'instant de référence est celui du serveur (horloge injectée) ; `GET /availability` le renvoie dans un nouveau champ de premier niveau `now` (les clés par ressource restent `id`, `name`, `type`, `busy`, figées par `tests/test_availability.py` ligne 145) ; l'écran affiche « Passé » pour tout créneau dont le début est strictement antérieur à `now` (cohérent avec l'API qui accepte un début égal à l'instant courant), et l'écran Nouvelle réservation ne propose pas ces débuts."
+  - "Retour 5 : l'absence de doublon est déjà garantie par la règle de non-chevauchement (déclencheur SQL de la migration 0001) : renvoyer la même demande donne `409` et une seule réservation ; aucune clé d'idempotence ni migration n'est ajoutée. Le résultat est « inconnu » quand `fetch` échoue ou quand aucune réponse n'arrive en 15 secondes (`AbortController`) ; l'écran Nouvelle réservation affiche alors un message dédié qui renvoie vers « Mes réservations ». Le message réseau générique de `app/static/commun.js` reste utilisé par les autres écrans."
+  - "Retour 6 : un nom est visible s'il contient au moins une lettre, un chiffre, une ponctuation ou un symbole (catégories Unicode `L*`, `N*`, `P*`, `S*`) ; sinon `POST /resources` renvoie `400` code `name_empty` (code existant de `app/resources.py`) et l'écran Administration affiche le message de l'API. La règle ne vise que le nom ; description et informations d'usage suivent la règle générale des retours 1 et 7."
+  - "Retours 2, 3 et 8 : une base est acceptée si le fichier est absent, vide (0 octet) ou ne contient aucun objet de schéma avec `user_version` 0 (base neuve), ou si `user_version` vaut entre 1 et la dernière migration connue et que les tables `user`, `user_session`, `resource`, `booking` et `booking_resource` existent ; tout autre cas (objet de schéma présent avec `user_version` 0, table de l'application manquante, fichier qui n'est pas une base SQLite, dossier) est refusé sans écrire dans le fichier : le processus s'arrête avec un code de sortie non nul et un message en français sur la sortie d'erreur, sans trace Python."
+  - "Retour 9 : le journal d'une erreur interne garde le type de l'exception, la pile réduite à fichier, ligne et fonction de chaque cadre, la méthode et le chemin de la route (sans paramètres de requête) et l'identifiant de corrélation ; il n'écrit ni le message de l'exception, ni les variables locales, ni `exc_info`."
+  - "Retour 10 : une réservation va d'un début à une fin alignés sur les demi-heures, le même jour civil de Paris, entre 08 h 00 et 22 h 00, d'une durée de 30 minutes à 14 heures ; elle reste une seule ligne `booking` (aucune migration de schéma) ; `invalid_duration` n'est plus renvoyé que pour un début et une fin qui ne tombent pas le même jour civil de Paris ; l'écran Nouvelle réservation propose une heure de fin parmi celles qui suivent le début choisi."
+  - "Fichiers qui figent la durée unique de 30 minutes (retour 10), à déclarer par la session qui l'élargit : `tests/test_timeslots.py` (`test_duration_other_than_thirty_minutes_is_invalid_duration`, cas paramétré ligne 266), `tests/test_bookings_create.py` (cas `une-heure` ligne 257), `tests/test_acceptance.py` (ligne 509), `tests/test_pages_membre.py` (`test_computed_end_is_displayed` : `return startMinutes + SLOT_MINUTES;` et sortie `heure-fin`), `docs/API.md` (lignes 309, 335 et 369), `docs/TRACABILITE.md` (ligne RG-02), `README.md` (lignes 86 et 119), `app/timeslots.py`, `app/static/nouvelle-reservation.html` et `app/static/nouvelle-reservation.js`."
+  - "Fichiers qui figent la trace complète dans le journal (retour 9) : `tests/test_errors.py` (lignes 156 à 164 : `record.exc_info` et `\"Traceback\" in caplog.text`), à adapter sans affaiblir la vérification (le test vérifie ensuite type, emplacement et identifiant, et l'absence de la valeur saisie)."
+  - "Fichiers qui figent le comportement sur une base étrangère (retours 2 et 8) : `tests/test_database.py` (`test_existing_foreign_database_is_not_reset` attend `sqlite3.OperationalError` ; `test_database_newer_than_code_is_refused` attend `MigrationError`), `tests/test_startup.py` (lancement réel d'uvicorn), `README.md` (section « Comptes et ressources de démonstration », comportement au démarrage) et `app/db/__init__.py`, `app/main.py`."
+  - "Fichiers qui figent l'affichage de la disponibilité (retour 4) : `tests/test_pages_connexion_disponibilite.py` (`test_availability_script_period_and_slots` : `FREE = 'Libre'`, `BUSY = 'Occupé'` ; `test_state_texts_are_distinct_french_texts`), `tests/test_availability.py` (clés de la réponse), `docs/API.md`, `README.md` (écran Disponibilité : « Libre » ou « Occupé »), `app/availability.py` et `app/static/disponibilite.js`."
+  - "Fichiers qui figent le message réseau (retour 5) : `tests/test_pages_membre.py` (ligne 541) et `tests/test_pages_connexion_disponibilite.py` (ligne 405) exigent le texte « Impossible de joindre le serveur… » dans `app/static/commun.js` ; l'hypothèse du retour 5 le conserve, mais la session doit déclarer `tests/test_pages_membre.py` si elle complète la liste des états de l'écran Nouvelle réservation."
+  - "Fichiers touchés par la validation des textes (retours 1, 6 et 7) : `app/errors.py`, `app/resources.py`, `app/bookings.py`, `app/auth.py`, `tests/test_resources.py`, `tests/test_bookings_create.py`, `tests/test_auth.py`, `tests/test_errors.py`, `docs/API.md` (codes d'erreur) et `app/static/administration.js`."
+  - "`docs/TRACABILITE.md` et le README sont mis à jour par chaque session qui change un comportement documenté ; aucune session ne modifie `spec/` ni `tests/test_specification.py`."
+  - "Aucune dépendance n'est ajoutée : `unicodedata`, `traceback` et `sqlite3` de la bibliothèque standard suffisent."
 questions:
   - code: Q1
-    texte: "RG-07 et RG-08 se contredisent : qui peut annuler une réservation, et le membre annule-t-il directement ou demande-t-il l'annulation ?"
-    bloquante: true
-    options:
-      - "Le membre annule directement sa propre réservation avant son début ; l'administrateur annule n'importe quelle réservation confirmée : RG-08 est relue comme « seul un administrateur peut annuler la réservation d'un autre »."
-      - "Seul l'administrateur annule ; le membre dépose une demande d'annulation qu'un administrateur traite : un état `annulation_demandee`, une file d'administration et une session de plus sont ajoutés."
-      - "Seul le membre auteur annule, avant le début ; l'administrateur n'annule rien : RG-08 est supprimée et l'écran d'administration est en lecture seule pour les réservations."
-    recommandation: "Le membre annule directement sa propre réservation avant son début ; l'administrateur annule n'importe quelle réservation confirmée : RG-08 est relue comme « seul un administrateur peut annuler la réservation d'un autre »."
+    texte: "Retour 1 : une note contenant un caractère de contrôle (NUL) est-elle refusée (`400`) ou nettoyée, et la règle vaut-elle pour tous les textes saisis ?"
+    bloquante: false
+    hypothese: "À défaut, refus `400` code `invalid_text` pour tout caractère de contrôle (sauf saut de ligne, retour chariot et tabulation dans la note et la description), sur tous les textes reçus ; rien n'est nettoyé silencieusement."
   - code: Q2
-    texte: "Quel est le « créneau standard de l'atelier » de RG-02 (pas horaire, durée minimale et maximale) ?"
+    texte: "Retour 10 : quelle durée maximale pour une réservation de plusieurs créneaux consécutifs ?"
     bloquante: false
-    hypothese: "Bornes alignées sur un pas de 30 minutes, entre 08 h 00 et 22 h 00 le même jour (heure de Paris), durée de 30 minutes à 14 heures ; une réservation ne traverse pas minuit."
+    hypothese: "À défaut, pas d'autre limite que la journée d'ouverture : de 30 minutes à 14 heures, le même jour civil de Paris, entre 08 h 00 et 22 h 00, bornes sur les demi-heures."
   - code: Q3
-    texte: "Jusqu'à quand l'administrateur peut-il annuler une réservation ?"
+    texte: "Retour 4 : un créneau qui commence exactement à l'instant courant est-il « Passé » ou encore réservable ?"
     bloquante: false
-    hypothese: "Tant qu'elle n'est pas terminée (fin dans le futur) ; une réservation terminée ou déjà annulée renvoie `409`."
+    hypothese: "À défaut, il reste réservable, comme l'accepte déjà l'API ; seul un créneau dont le début est strictement antérieur à l'instant du serveur est affiché « Passé » et non proposé."
   - code: Q4
-    texte: "Un membre qui tente d'annuler la réservation d'un autre membre reçoit-il `403` ou `404` ?"
+    texte: "Retour 5 : faut-il une clé d'idempotence stockée en base, ou la règle de non-chevauchement suffit-elle à empêcher le doublon ?"
     bloquante: false
-    hypothese: "`404`, pour ne pas révéler l'existence d'une réservation d'autrui (RG-06)."
+    hypothese: "À défaut, la règle de non-chevauchement suffit (une seconde confirmation identique reçoit `409`, une seule réservation existe) ; l'écran affiche « résultat inconnu » après un échec réseau ou 15 secondes sans réponse et invite à vérifier « Mes réservations »."
   - code: Q5
-    texte: "Quelles limites chiffrées pour les textes et les filtres ?"
+    texte: "Retours 2 et 8 : qu'est-ce qu'une base « étrangère » que l'application doit refuser ?"
     bloquante: false
-    hypothese: "Nom 100 caractères, description 1 000, informations d'usage 500, note 500 ; période de consultation 31 jours au plus ; 100 réservations par page."
+    hypothese: "À défaut, toute base qui n'est ni neuve (absente, vide, sans objet de schéma avec `user_version` 0) ni une base de l'application (`user_version` de 1 à la dernière migration et ses cinq tables présentes) ; le refus arrête le processus avec un code non nul et un message en français, sans trace et sans écrire dans le fichier."
   - code: Q6
-    texte: "Quels champs décrivent l'usage d'une salle (RG-01) ?"
+    texte: "Retour 6 : quels caractères rendent un nom « visible » ?"
     bloquante: false
-    hypothese: "Un seul champ texte facultatif `usage_info` (emplacement, accès, équipements fixes), affiché tel quel et échappé."
+    hypothese: "À défaut, au moins une lettre, un chiffre, une ponctuation ou un symbole Unicode ; un nom fait uniquement d'espaces, de caractères de format (U+200B, U+FEFF…) ou de marques combinantes est refusé avec `400` `name_empty`."
   - code: Q7
-    texte: "Comment AC-12 (clavier, 390 px) est-il vérifié ?"
+    texte: "Retour 9 : que garde exactement le journal d'une erreur interne ?"
     bloquante: false
-    hypothese: "Par des tests pytest sur le HTML servi (libellés, attributs `type`, balise `viewport`, absence de tableau horizontal imposé) et par la recette manuelle du jalon H01, sans outil de navigateur automatisé ni Node."
+    hypothese: "À défaut, le type de l'exception, la pile fichier/ligne/fonction, la méthode et le chemin de la route sans paramètres, et l'identifiant de corrélation ; jamais le message de l'exception ni les variables locales."
   - code: Q8
-    texte: "L'administrateur peut-il créer des comptes membres en v1 ?"
+    texte: "Retour 7 : la règle « jamais de 500 sur un texte invalide » vaut-elle aussi pour les paramètres de requête et les chemins ?"
     bloquante: false
-    hypothese: "Non : la v1 ne contient que les comptes de démonstration ; la gestion des comptes est proposée en suite."
-  - code: Q9
-    texte: "Comment l'administrateur consulte-t-il les ressources archivées (AC-10) ?"
-    bloquante: false
-    hypothese: "`GET /resources?include_archived=true`, réservé à l'administrateur ; un membre qui passe ce paramètre reçoit `403`."
+    hypothese: "À défaut, oui : corps JSON, paramètres de requête et segments de chemin renvoient `400` `invalid_text` pour un demi-caractère de substitution isolé ou un octet UTF-8 invalide."
