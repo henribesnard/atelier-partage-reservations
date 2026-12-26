@@ -307,6 +307,7 @@ Réponse `200` :
 {
   "start": "2030-06-03T08:00:00+02:00",
   "end": "2030-06-03T22:00:00+02:00",
+  "now": "2030-06-03T10:15:00+02:00",
   "resources": [
     {
       "id": 1,
@@ -322,6 +323,7 @@ Réponse `200` :
 ```
 
 - `start`, `end` : la période demandée, en heure de Paris.
+- `now` : l'instant courant selon l'horloge du serveur, au moment de la réponse, en ISO 8601 avec le décalage de Paris, à la seconde (fractions de seconde tronquées). Il est donné quelle que soit la période demandée, même passée ou future. C'est l'heure de référence de l'interface (session 16, retour 4) : un créneau dont le début est strictement antérieur à `now` est affiché « Passé », qu'il soit occupé ou non, et n'est pas proposé à la réservation ; un créneau qui commence exactement à `now` reste réservable, comme l'accepte `POST /api/v1/bookings` (`slot_in_past` seulement si le début est antérieur à l'instant du serveur).
 - `resources` : triées comme `GET /resources` (type, puis nom, puis identifiant). Chaque ressource porte uniquement `id`, `name`, `type` et `busy`.
 - `busy` : intervalles occupés, triés par début ; liste vide si la ressource est libre sur toute la période. Tout le reste de la période est libre.
 

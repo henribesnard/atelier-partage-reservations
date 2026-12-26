@@ -15,13 +15,13 @@ Les règles générales (en-têtes, langue, ``viewport``, libellés, absence de
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import MutableClock
+from tests.conftest import MutableClock, login_client
 from tests.test_pages_connexion_disponibilite import (
     FORBIDDEN_JS,
     STATIC_DIR,
@@ -206,6 +206,97 @@ def test_date_field_and_half_hour_start_times(page_client: TestClient) -> None:
     expected = [f"{m // 60:02d}:{m % 60:02d}" for m in range(8 * 60, 22 * 60, 30)]
     assert values == expected
     assert values[0] == "08:00" and values[-1] == "21:30" and len(values) == 28
+
+
+# --- Session 16 : heures de début passées non sélectionnables ------------------------
+
+BROWSER_CLOCK = ("Date.now(", "new Date()")
+
+
+def test_served_start_times_are_all_enabled_in_html(page_client: TestClient) -> None:
+    # Les 28 heures restent servies ; seule la page, d'après l'heure du
+    # serveur, pose ``disabled`` sur celles qui sont passées.
+    parser = parse(page_client.get("/nouvelle-reservation").text)
+    options = [a for n, a in parser.elements if n == "option"]
+    assert len(options) == 28
+    assert all("disabled" not in attrs for attrs in options)
+
+
+def test_new_booking_reads_server_now_for_the_chosen_date() -> None:
+    source = js("nouvelle-reservation.js")
+    refresh = function_body(source, "refreshServerNow")
+    assert "var day = dateInput.value;" in refresh
+    assert "params.set('start', day + 'T' + minutesToValue(OPENING_MINUTES))" in refresh
+    assert "params.set('end', day + 'T' + minutesToValue(LAST_START_MINUTES + SLOT_MINUTES))" in refresh
+    assert "A.api('/availability?' + params.toString())" in refresh
+    assert "A.parisDateTimeKey(body && body.now)" in refresh
+    assert "serverNow = now;" in refresh
+    assert "applyPastStarts()" in refresh
+    # Lecture au chargement et à chaque changement de date.
+    assert "dateInput.addEventListener('change', refreshServerNow)" in source
+    assert "loadResources(false).then(refreshServerNow)" in function_body(source, "start")
+    # Une réponse plus ancienne ne remplace pas la dernière.
+    assert "current !== nowRequestNumber" in refresh
+
+
+def test_new_booking_disables_strictly_past_start_times() -> None:
+    source = js("nouvelle-reservation.js")
+    is_past = function_body(source, "isPastStart")
+    assert "slotStartKey(day, startMinutes) < serverNow" in is_past
+    assert "<=" not in is_past
+    assert "return day + 'T' + minutesToValue(startMinutes) + ':00';" in function_body(
+        source, "slotStartKey"
+    )
+    apply = function_body(source, "applyPastStarts")
+    assert "options[i].disabled = day !== null && minutes !== null && isPastStart(day, minutes);" in apply
+    # L'heure sélectionnée passée est remplacée par la première à venir.
+    assert "selected.disabled && firstOpen" in apply
+    assert "startSelect.value = firstOpen.value;" in apply
+    # Le contrôle avant résumé suit aussi l'heure du serveur.
+    read = function_body(source, "readForm")
+    assert "isPastStart(day, startMinutes)" in read
+    assert "parisNow()" not in read
+    for name in ("isPastStart", "slotStartKey", "applyPastStarts", "refreshServerNow", "readForm"):
+        body = function_body(source, name)
+        for forbidden in BROWSER_CLOCK:
+            assert forbidden not in body, (name, forbidden)
+
+
+def test_new_booking_keeps_showing_slot_in_past_from_api() -> None:
+    source = js("nouvelle-reservation.js")
+    send_error = function_body(source, "showSendError")
+    assert "showStatus(TEXTS.failedPrefix + (error.message || A.MESSAGES.unexpected));" in send_error
+    assert "error.code === 'slot_in_past'" in send_error
+    assert send_error.index("TEXTS.failedPrefix") < send_error.index("refreshServerNow()")
+    assert (
+        "dayOver: 'Plus aucune heure de début n\\'est disponible à cette date : "
+        "choisissez une date à venir.'" in source
+    )
+
+
+def test_availability_request_built_by_new_booking_gives_now(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    # Horloge à 10 h 15 à Paris : 08 h 00 à 10 h 00 sont passées, 10 h 30 non.
+    app_clock.now = datetime(2030, 6, 3, 8, 15, tzinfo=UTC)
+    client = login_client(anonymous_client, "membre1")
+    response = client.get(
+        "/api/v1/availability", params={"start": "2030-06-03T08:00", "end": "2030-06-03T22:00"}
+    )
+    assert response.status_code == 200
+    assert response.json()["now"] == "2030-06-03T10:15:00+02:00"
+    ids = resource_ids(client)
+    past = client.post(
+        "/api/v1/bookings",
+        json=page_body([ids["Salle Démo Azur"]], "2030-06-03", "10:00", "10:30", None),
+    )
+    assert past.status_code == 400
+    assert past.json()["erreur"]["code"] == "slot_in_past"
+    upcoming = client.post(
+        "/api/v1/bookings",
+        json=page_body([ids["Salle Démo Azur"]], "2030-06-03", "10:30", "11:00", None),
+    )
+    assert upcoming.status_code == 201, upcoming.text
 
 
 def test_computed_end_is_displayed(page_client: TestClient) -> None:
