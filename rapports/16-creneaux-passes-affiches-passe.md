@@ -63,3 +63,50 @@ Terminée. Le retour 4 est corrigé : `GET /api/v1/availability` renvoie l'heure
 
 - L'heure du serveur n'est relue qu'au chargement, au changement de date et après un refus `slot_in_past` : si la page reste ouverte longtemps, une heure devenue passée reste proposée jusqu'à ce que l'API la refuse (message affiché, puis heures mises à jour). Même chose sur l'écran Disponibilité jusqu'au prochain « Afficher ».
 - Style dédié `.creneau-passe` dans `app/static/commun.css` (hors zone de cette session) ; la classe est déjà posée.
+
+---
+
+# Passe de correction (passe n° 3)
+
+## État à la fin de la session
+
+Terminée. Le défaut bloquant D1 de la recette (`rapports/16-creneaux-passes-affiches-passe.recette.md`) est corrigé. Suite complète : 915 tests verts en local (`python -m pytest`, Python 3.12.16).
+
+## Ce qui a été fait
+
+- **D1 (bloquant)** : `tests/test_pages_membre.py::test_served_start_times_are_all_enabled_in_html` comptait toutes les `<option>` de la page `/nouvelle-reservation` ; une seconde liste (heures de fin prévues par la session 18) l'aurait fait échouer. Le test ne lit plus que les options de `<select id="heure-debut">` (nouveau lecteur `SelectOptionsParser` / `select_options`, qui exige un seul `<select>` de cet identifiant) et vérifie les 28 valeurs de 08:00 à 21:30, sans `disabled` dans le HTML servi.
+- **Test qui aurait détecté le défaut** : `test_select_options_ignores_other_lists_of_the_page` vérifie, sur une page à deux listes (`heure-debut` et `heure-fin`), que seules les options de la liste visée sont lues.
+- **Preuve** : une seconde liste `<select id="heure-fin">` a été ajoutée temporairement (non commitée) à `nouvelle-reservation.html` :
+  - ancien test : `AssertionError: assert 29 == 28` → `1 failed` ;
+  - nouveaux tests : `2 passed`.
+  Le fichier HTML a ensuite été remis à l'identique (`git status` propre hors test).
+- Aucun code de `app/` modifié pendant cette passe.
+
+## Critères d'acceptation
+
+| Critère | Atteint | Preuve |
+| --- | --- | --- |
+| 1 | oui | `python -m pytest tests/test_availability.py` vert (`test_response_gives_server_now_in_paris_time`). |
+| 2 | oui | `test_slot_state_is_past_before_any_busy_test`, `test_slot_state_uses_now_of_the_response` verts. |
+| 3 | oui | `test_slot_starting_exactly_now_is_bookable` vert. |
+| 4 | oui | `test_new_booking_reads_server_now_for_the_chosen_date`, `test_new_booking_disables_strictly_past_start_times`, `test_served_start_times_are_all_enabled_in_html` (désormais limité à `<select id="heure-debut">`, 28 valeurs 08:00–21:30), `test_select_options_ignores_other_lists_of_the_page` verts. |
+| 5 | oui | `test_availability_script_period_and_slots`, `test_state_texts_are_distinct_french_texts` verts. |
+| 6 | oui | `test_docs_describe_past_slots_and_server_now` vert. |
+| 7 | oui | `python -m pytest` : 915 passed ; `tests/test_specification.py` : 3 passed ; CI du commit poussé lue par l'API GitHub (voir la PR) ; ce rapport est poussé. |
+
+## Écarts par rapport au prompt de session
+
+- Aucun.
+
+## Non vérifié / hypothèses
+
+- Rendu dans un vrai navigateur : non observé (pas de navigateur dans ce conteneur), comme lors des passes précédentes.
+
+## Problèmes rencontrés
+
+- Aucun.
+
+## Prochaine étape
+
+- Relancer la recette.
+- Suites proposées (hors périmètre de cette correction) : le test préexistant `test_date_field_and_half_hour_start_times` (session 09) compte lui aussi toutes les `<option>` de la page et gênera la session 18 de la même façon ; il n'a pas été modifié ici, car il n'a pas été ajouté par cette session et la recette le signale à l'orchestrateur. Style `.creneau-passe` dans `commun.css` ; relecture périodique de l'heure du serveur côté client ; surveiller `showSendError` lors de la session 17.
