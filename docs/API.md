@@ -91,7 +91,22 @@ Pour les développeurs : la règle est dans `app/text_rules.py`. Un modèle de c
 }
 ```
 
-La trace technique n'est écrite que dans le journal local (journaliseur `app.errors`), avec le même `correlation_id`, la méthode et le chemin. Ni en-têtes (donc ni cookie), ni chaîne de requête, ni corps n'y sont écrits.
+Les détails techniques ne sont écrits que dans le journal local (journaliseur `app.errors`), en un seul enregistrement de niveau `ERROR` :
+
+- **Contenu** : le même `correlation_id` que la réponse ; la méthode et le chemin de la requête, sans chaîne de requête ; le nom qualifié du type de l'exception, puis celui de chacune de ses causes chaînées (`raise … from …` ou exception levée pendant le traitement d'une autre) ; pour chacune, la pile réduite au fichier, au numéro de ligne et à la fonction de chaque cadre.
+- **Exclu** : le message de toute exception (cause comprise), ses arguments, les variables locales, la ligne de code source (elle peut contenir une valeur littérale), les en-têtes (donc ni cookie), la chaîne de requête et le corps. L'enregistrement ne porte ni `exc_info` ni `stack_info` : aucune trace (`Traceback`) n'est formatée.
+
+Exemple d'enregistrement (chemins abrégés, numéros de ligne indicatifs) :
+
+```text
+Erreur interne correlation_id=3f2b0c6e9d4a4f1e8b7a6c5d4e3f2a1b POST /api/v1/bookings
+exception=RuntimeError
+  …/app/errors.py:232 __call__
+  …
+  …/app/bookings.py:175 _insert_link
+```
+
+Si l'exception survient alors que la réponse a déjà commencé (réponse envoyée en flux), le code `500` ne peut plus être envoyé : l'enregistrement est le même, avec la mention « réponse déjà commencée, interrompue », l'exception n'est pas relancée et le serveur ferme la connexion de la réponse restée inachevée.
 
 ## Routes
 

@@ -245,7 +245,9 @@ def test_internal_error_log_keeps_type_location_and_correlation_id(
     assert "ValueError" in message
     assert f"correlation_id={correlation_id}" in message
     assert f"GET {API_PREFIX}/_test/value-error" in message
-    assert "requete-fictive" not in caplog.text
+    # Chemin sans chaîne de requête (le client de test httpx journalise
+    # lui-même l'URL complète : seul l'enregistrement de l'application compte).
+    assert "requete-fictive" not in message
     assert "?" not in message
     # Chaque cadre de la pile : fichier, ligne et fonction.
     frames = re.findall(r"^  (\S+):(\d+) (\S+)$", message, flags=re.MULTILINE)
