@@ -45,13 +45,21 @@ from enum import StrEnum
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from app.auth import CurrentUser, ProtectedRoute, current_user
 from app.config import get_db_path
 from app.db import connect, format_utc, transaction
 from app.errors import ApiError
+from app.text_rules import check_payload_texts
 from app.timeslots import (
     format_paris,
     get_now,
@@ -90,6 +98,14 @@ class BookingCreate(BaseModel):
     start: StrictStr
     end: StrictStr
     note: StrictStr | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_texts(cls, data: Any) -> Any:
+        # Avant toute autre validation (session 12, retour 1) : caractère de
+        # contrôle ou demi-caractère de substitution isolé, dans un champ
+        # connu ou non ; seule la note admet sauts de ligne et tabulations.
+        return check_payload_texts(data, multiline_fields={"note"})
 
     @field_validator("resource_ids")
     @classmethod

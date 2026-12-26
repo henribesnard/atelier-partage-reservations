@@ -33,6 +33,7 @@ Toute erreur a le corps suivant :
 | HTTP | `code` par défaut | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | Intervalle ou champ invalide, paramètre manquant, JSON mal formé. Jamais `422`. |
+| `400` | `invalid_text` | Texte reçu contenant un caractère de contrôle, un caractère Unicode incomplet ou un octet qui n'est pas de l'UTF-8 (voir « Textes invalides »). |
 | `401` | `unauthorized` | Session absente ou invalide. Les routes d'authentification et les routes protégées précisent ce code (voir « Authentification et sessions »). |
 | `403` | `forbidden` | Rôle insuffisant. Voir aussi `csrf_invalid`. |
 | `404` | `not_found` | Ressource, réservation ou route inconnue. |
@@ -41,6 +42,42 @@ Toute erreur a le corps suivant :
 | `500` | `internal_error` | Erreur imprévue. |
 
 Les routes métier peuvent renvoyer un `code` plus précis (par exemple pour un `409`) via l'exception `app.errors.ApiError(status_code, code, message, details=None)`.
+
+### Textes invalides (`invalid_text`)
+
+Tout texte reçu par l'API est contrôlé avant les autres validations. Est refusé par `400` et le code `invalid_text` :
+
+- tout caractère de contrôle de la catégorie Unicode `Cc` : U+0000 à U+001F et U+007F à U+009F (NUL, échappement U+001B, suppression U+007F, passage à la ligne U+0085…) ;
+- tout demi-caractère de substitution isolé, U+D800 à U+DFFF (par exemple l'échappement JSON `"\ud800"`) ;
+- tout octet qui n'est pas de l'UTF-8 valide (`0xFF`, ou la suite `0xED 0xA0 0x80`), dans le corps ou dans l'adresse.
+
+Seuls `note` (`POST /api/v1/bookings`) et `description` (`POST /api/v1/resources`) admettent le saut de ligne (U+000A), le retour chariot (U+000D) et la tabulation (U+0009). Partout ailleurs, ces trois caractères sont refusés comme les autres.
+
+Champs concernés :
+
+| Emplacement | Routes | `details[].location` |
+| --- | --- | --- |
+| Corps JSON : chaque champ texte, nom de champ compris, et le corps entier s'il n'est pas de l'UTF-8 | `POST /api/v1/auth/login` (`login`, `password`), `POST /api/v1/resources` (`type`, `name`, `description`, `usage_info`), `POST /api/v1/bookings` (`start`, `end`, `note`) | `body.<champ>` (par exemple `body.note`), `body.<champ>.<rang>` pour un élément de liste, `body` pour un nom de champ ou un corps non UTF-8 |
+| Paramètres de requête, après décodage des `%XX` (nom ou valeur) | toutes les routes `/api/v1` (`GET /availability`, `GET /resources`, `GET /bookings`…) | `query.<paramètre>`, ou `query` si le nom du paramètre est lui-même invalide |
+| Segments de chemin, après décodage des `%XX` | toutes les routes `/api/v1` (`POST /resources/{id}/archive`, `POST /bookings/{id}/cancel`…) | `path` |
+
+```json
+{
+  "erreur": {
+    "code": "invalid_text",
+    "message": "Texte invalide : un champ contient un caractère de contrôle, un caractère Unicode incomplet ou un octet qui n'est pas de l'UTF-8.",
+    "details": [{"location": "body.note", "type": "invalid_text"}]
+  }
+}
+```
+
+- Rien n'est nettoyé en silence : un texte accepté est enregistré et relu tel qu'envoyé, hors rognage des espaces de début et de fin des champs qui le prévoient. Un texte refusé n'ajoute aucune ligne en base.
+- Le message ne recopie jamais la valeur reçue ; `details` ne cite que l'emplacement.
+- L'ordre des contrôles d'accès est inchangé : session (`401`), jeton anti-CSRF et rôle (`403`), puis `400 invalid_text`. Sur `POST /api/v1/auth/login`, le contrôle a lieu avant toute recherche du compte : la réponse est la même que le compte existe ou non, et aucune session n'est créée.
+- Lorsque le corps contient à la fois un texte invalide et une autre erreur, seule l'erreur `invalid_text` est renvoyée.
+- Les lettres accentuées, les écritures non latines et les émojis restent acceptés (`Atelier vélo`, `Salle 東`, `Imprimante 3D 🖨`).
+
+Pour les développeurs : la règle est dans `app/text_rules.py`. Un modèle de corps l'applique par un validateur `model_validator(mode="before")` qui appelle `check_payload_texts(data, multiline_fields=…)` ; l'intergiciel `InvalidTextMiddleware` (posé par `install_error_handlers`) lit `raw_path` et `query_string` en octets et `app.auth.ProtectedRoute` refuse la requête marquée, ou dont le corps n'est pas de l'UTF-8, après le contrôle d'accès.
 
 ### Erreur interne
 
@@ -122,7 +159,7 @@ Réponse `200`, avec l'en-tête `Set-Cookie: atelier_session=…; HttpOnly; Path
 }
 ```
 
-`role` vaut `membre` ou `administrateur`. Erreurs : `400 invalid_request`, `401 invalid_credentials`.
+`role` vaut `membre` ou `administrateur`. Erreurs : `400 invalid_request`, `400 invalid_text` (caractère de contrôle, y compris saut de ligne et tabulation, ou caractère Unicode incomplet dans `login` ou `password`, corps non UTF-8 ; contrôlé avant toute recherche du compte), `401 invalid_credentials`.
 
 ### `GET /api/v1/auth/me`
 
@@ -176,6 +213,7 @@ Réponse `200` : ressources triées par type, puis nom, puis identifiant. Sans `
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | `type` autre que `salle` ou `equipement`, `include_archived` non booléen, paramètre inconnu. |
+| `400` | `invalid_text` | Paramètre de requête contenant un caractère de contrôle ou un octet non UTF-8 (`details` : `query.type`…). |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide. |
 | `403` | `forbidden` | `include_archived=true` demandé par un membre. |
 
@@ -189,7 +227,7 @@ Corps JSON (aucun autre champ n'est accepté) :
 | --- | --- | --- |
 | `type` | oui | `salle` ou `equipement`. |
 | `name` | oui | Texte, rogné ; 1 à 100 caractères après rognage. |
-| `description` | oui | Texte, rogné ; 1 000 caractères au plus après rognage (peut être vide). |
+| `description` | oui | Texte, rogné ; 1 000 caractères au plus après rognage (peut être vide). Saut de ligne, retour chariot et tabulation admis ; tout autre caractère de contrôle refusé (`invalid_text`). |
 | `capacity` | non | Entier JSON ≥ 1, ou `null`. Ni décimal (`2.0`), ni texte (`"4"`), ni booléen. |
 | `usage_info` | non | Salle uniquement. Texte, rogné ; 500 caractères au plus ; vide après rognage, il est enregistré à `null`. Toute valeur non `null` sur un `equipement` est refusée. |
 
@@ -204,6 +242,7 @@ Réponse `201` : la ressource créée (représentation ci-dessus, `status` `acti
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`role`, `status`, `id`…) ou de mauvais type, nom vide ou trop long, description ou `usage_info` trop longue, `usage_info` sur un équipement, capacité non entière ou inférieure à 1. `details` indique le champ (`body.name`…) et le type d'erreur (`name_empty`, `name_too_long`, `description_too_long`, `usage_info_too_long`, `usage_info_not_allowed`, `capacity_out_of_range`, `int_type`, `extra_forbidden`, `missing`…). |
+| `400` | `invalid_text` | Caractère de contrôle ou caractère Unicode incomplet dans `type`, `name`, `usage_info` ou un nom de champ, caractère de contrôle autre que saut de ligne, retour chariot et tabulation dans `description`, corps non UTF-8 (voir « Textes invalides »). Passe avant toute autre erreur du corps. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide. |
 | `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux. |
 | `403` | `forbidden` | Appel par un membre, quel que soit le corps envoyé. |
@@ -219,6 +258,7 @@ Réponse `200` : la ressource archivée (représentation ci-dessus, `status` `ar
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | `id` non entier. |
+| `400` | `invalid_text` | Segment de chemin contenant un caractère de contrôle ou un octet non UTF-8 (`/resources/%FF/archive`) ; `details` : `path`. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide. |
 | `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux. |
 | `403` | `forbidden` | Appel par un membre (avant tout contrôle d'existence). |
@@ -290,6 +330,7 @@ La réponse ne révèle jamais qui a réservé ni la note de la réservation (RG
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | `start` ou `end` absent, `type` autre que `salle` ou `equipement`, `resource_ids` mal formé (vide, non entier, négatif…) avec `details` sur `query.resource_ids`, paramètre inconnu. |
+| `400` | `invalid_text` | Paramètre de requête contenant un caractère de contrôle ou un octet non UTF-8 (`details` : `query.start`…). |
 | `400` | `invalid_datetime` | `start` ou `end` illisible ou heure locale inexistante. |
 | `400` | `invalid_interval` | `end` antérieur ou égal à `start`. |
 | `400` | `period_too_long` | Période de plus de 31 jours. |
@@ -330,7 +371,7 @@ Corps JSON (aucun autre champ n'est accepté) :
 | `resource_ids` | oui | Liste de 1 à 10 entiers JSON distincts (ni texte, ni décimal, ni booléen). |
 | `start` | oui | Date et heure du début (voir « Lecture des dates et heures »). |
 | `end` | oui | Date et heure de la fin. |
-| `note` | non | Texte ou `null`, rogné ; 500 caractères au plus après rognage ; vide après rognage, il est enregistré à `null`. Texte brut, jamais interprété comme HTML. |
+| `note` | non | Texte ou `null`, rogné ; 500 caractères au plus après rognage ; vide après rognage, il est enregistré à `null`. Texte brut, jamais interprété comme HTML. Saut de ligne, retour chariot et tabulation admis ; tout autre caractère de contrôle refusé (`invalid_text`). |
 
 Le créneau suit les règles de `validate_slot` (voir « Règles de créneau ») : exactement 30 minutes, bornes sur `:00` ou `:30`, entre 08 h 00 et 22 h 00 heure de Paris, début non passé (un début égal à l'instant courant est accepté).
 
@@ -365,6 +406,7 @@ Ordre des contrôles : session et jeton anti-CSRF ; corps ; dates et créneau ; 
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`user_id`, `status`…) ou de mauvais type. `details` indique le champ (`body.resource_ids`…) et le type d'erreur : `resource_ids_empty` (liste vide), `resource_ids_duplicate` (identifiant en double), `resource_ids_too_many` (plus de 10), `note_too_long`, `extra_forbidden`, `missing`, `int_type`, `string_type`, `list_type`… La valeur reçue n'est jamais renvoyée. |
+| `400` | `invalid_text` | Caractère de contrôle ou caractère Unicode incomplet dans `start`, `end` ou un nom de champ, caractère de contrôle autre que saut de ligne, retour chariot et tabulation dans `note` (retour 1), corps non UTF-8 (voir « Textes invalides »). Passe avant toute autre erreur du corps ; aucune réservation n'est créée. |
 | `400` | `invalid_datetime` | `start` ou `end` illisible ou heure locale inexistante (`details` : `body.start` ou `body.end`). |
 | `400` | `invalid_interval`, `invalid_duration`, `slot_not_aligned`, `outside_opening_hours`, `slot_in_past` | Règles de créneau (voir « Règles de créneau »). |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout contrôle du corps). |
@@ -426,6 +468,7 @@ Réponse `200` (administrateur) :
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | Paramètre inconnu, `status` hors `confirmee`/`annulee`, `resource_id` ou `page` non entier ou inférieur à 1, `page` trop grande, `start` sans `end` ou l'inverse. `details` indique le paramètre (`query.status`…). |
+| `400` | `invalid_text` | Paramètre de requête contenant un caractère de contrôle ou un octet non UTF-8 (`details` : `query.status`…). |
 | `400` | `invalid_datetime`, `invalid_interval`, `period_too_long` | `start` ou `end` illisible, fin non postérieure au début, période de plus de 31 jours. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout contrôle des paramètres). |
 | `404` | `resource_not_found` | `resource_id` ne désigne aucune ressource. |
@@ -462,6 +505,7 @@ Ordre des contrôles : session et jeton anti-CSRF ; identifiant ; puis, dans une
 | HTTP | `code` | Cas |
 | --- | --- | --- |
 | `400` | `invalid_request` | Identifiant non entier (`/bookings/abc/cancel`). |
+| `400` | `invalid_text` | Segment de chemin contenant un caractère de contrôle ou un octet non UTF-8 (`/bookings/%FF/cancel`) ; `details` : `path`. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide (avant tout autre contrôle). |
 | `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux (avant tout autre contrôle). |
 | `404` | `booking_not_found` | Identifiant inconnu, ou réservation d'un autre utilisateur visée par un membre : son existence et son état ne sont pas révélés. |

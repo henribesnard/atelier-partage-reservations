@@ -65,9 +65,46 @@ async def _api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     )
 
 
+# Types d'erreur pydantic qui signalent un texte invalide : ``invalid_text``
+# (``app.text_rules``) et ``string_unicode`` (chaîne non encodable en UTF-8).
+_INVALID_TEXT_TYPES = frozenset({"invalid_text", "string_unicode"})
+
+
+def _invalid_text_details(errors: Any) -> list[dict[str, str]]:
+    """Emplacements des erreurs de texte invalide, sans valeur reçue."""
+    from app.text_rules import is_valid_text  # import tardif : dépendance circulaire
+
+    details: list[dict[str, str]] = []
+    for error in errors:
+        if error.get("type") not in _INVALID_TEXT_TYPES:
+            continue
+        parts = [str(part) for part in error.get("loc", ())]
+        field = (error.get("ctx") or {}).get("field")
+        if isinstance(field, str) and field:
+            parts.append(field)
+        location = ".".join(parts)
+        # L'emplacement lui-même peut venir d'une clé invalide : il n'est
+        # cité que s'il ne contient que des caractères admis.
+        if not is_valid_text(location):
+            location = parts[0] if parts else "body"
+        entry = {"location": location, "type": "invalid_text"}
+        if entry not in details:
+            details.append(entry)
+    return details
+
+
 async def _validation_error_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    # Un texte invalide (session 12) prime sur toute autre erreur du corps.
+    invalid_text = _invalid_text_details(exc.errors())
+    if invalid_text:
+        from app.text_rules import INVALID_TEXT_CODE, INVALID_TEXT_MESSAGE
+
+        return JSONResponse(
+            status_code=400,
+            content=error_body(INVALID_TEXT_CODE, INVALID_TEXT_MESSAGE, invalid_text),
+        )
     # Ni la valeur reçue ni le message anglais de pydantic ne sont renvoyés :
     # seuls l'emplacement du champ fautif et le type d'erreur le sont.
     details = [
@@ -156,4 +193,10 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _api_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_error_handler)
+    # Repère les textes invalides du chemin et de la chaîne de requête
+    # (session 12). Ajouté avant ``InternalErrorMiddleware``, il s'exécute à
+    # l'intérieur de celui-ci.
+    from app.text_rules import InvalidTextMiddleware
+
+    app.add_middleware(InvalidTextMiddleware)
     app.add_middleware(InternalErrorMiddleware)

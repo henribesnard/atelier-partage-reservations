@@ -42,6 +42,12 @@ from app.config import get_db_path
 from app.db import Clock, connect, format_utc, transaction, utc_now
 from app.errors import ApiError
 from app.passwords import hash_password, verify_password
+from app.text_rules import (
+    find_invalid_body,
+    find_invalid_payload_text,
+    invalid_text_error,
+    url_invalid_text_location,
+)
 
 logger = logging.getLogger("app.auth")
 
@@ -236,16 +242,30 @@ class ProtectedRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original = super().get_route_handler()
         access = _required_access(self.dependant)
-        if access is None:
-            return original
+
+        async def check_access(request: Request) -> None:
+            if access is None:
+                return
+            user = await run_in_threadpool(authenticate, request)
+            if access == "admin":
+                check_admin(user)
 
         async def handler(request: Request) -> Response:
+            # Texte invalide dans l'adresse (noté par InvalidTextMiddleware)
+            # ou corps qui n'est pas de l'UTF-8 : 400 invalid_text, après le
+            # contrôle d'accès (session 12).
+            location = url_invalid_text_location(request.scope)
+            if location is None:
+                location = find_invalid_body(await request.body())
+            if location is not None:
+                await check_access(request)
+                raise invalid_text_error(location)
+            if access is None:
+                return await original(request)
             try:
                 return await original(request)
             except RequestValidationError:
-                user = await run_in_threadpool(authenticate, request)
-                if access == "admin":
-                    check_admin(user)
+                await check_access(request)
                 raise
 
         return handler
@@ -314,10 +334,21 @@ async def login(request: Request) -> Response:
     """Connexion par identifiant et mot de passe (corps JSON uniquement)."""
     if not _is_json(request):
         raise _invalid_login_body()
+    raw = await request.body()
     try:
-        payload = json.loads(await request.body())
-    except (ValueError, UnicodeDecodeError):
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise invalid_text_error("body") from None
+    try:
+        payload = json.loads(text)
+    except ValueError:
         raise _invalid_login_body() from None
+    # Texte invalide (caractère de contrôle, U+D800 isolé) : refusé avant
+    # toute autre validation et toute recherche du compte, pour que la
+    # réponse soit la même que le compte existe ou non.
+    invalid = find_invalid_payload_text(payload)
+    if invalid is not None:
+        raise invalid_text_error(f"body.{invalid}" if invalid else "body")
     if not isinstance(payload, dict):
         raise _invalid_login_body()
     login_value = payload.get("login")
