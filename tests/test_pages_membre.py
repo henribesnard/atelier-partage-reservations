@@ -132,7 +132,8 @@ def test_member_pages_label_every_field(page_client: TestClient, path: str) -> N
 def test_new_booking_page_has_its_fields(page_client: TestClient) -> None:
     parser = parse(page_client.get("/nouvelle-reservation").text)
     fields = {a.get("id") for n, a in parser.elements if n in ("input", "select", "textarea")}
-    assert fields == {"date-reservation", "heure-debut", "note-reservation"}
+    # Session 18 : liste des heures de fin ajoutée.
+    assert fields == {"date-reservation", "heure-debut", "heure-fin", "note-reservation"}
 
 
 def test_dynamic_checkboxes_get_a_label_for() -> None:
@@ -203,7 +204,10 @@ def test_date_field_and_half_hour_start_times(page_client: TestClient) -> None:
     assert tag == "input" and attrs.get("type") == "date"
     tag, _ = parser.by_id("heure-debut")
     assert tag == "select"
-    values = [a.get("value") for n, a in parser.elements if n == "option"]
+    # Session 18 : seules les options de la liste des débuts (la page a aussi
+    # une liste des heures de fin).
+    html = page_client.get("/nouvelle-reservation").text
+    values = [a.get("value") for a in select_options(html, "heure-debut")]
     expected = [f"{m // 60:02d}:{m % 60:02d}" for m in range(8 * 60, 22 * 60, 30)]
     assert values == expected
     assert values[0] == "08:00" and values[-1] == "21:30" and len(values) == 28
@@ -349,15 +353,30 @@ def test_availability_request_built_by_new_booking_gives_now(
 
 
 def test_computed_end_is_displayed(page_client: TestClient) -> None:
-    parser = parse(page_client.get("/nouvelle-reservation").text)
+    # Session 18 (retour 10) : l'heure de fin n'est plus calculée seule, elle
+    # se choisit dans une liste dont la valeur par défaut reste début + 30
+    # minutes ; la durée calculée est affichée.
+    html = page_client.get("/nouvelle-reservation").text
+    parser = parse(html)
     tag, attrs = parser.by_id("heure-fin")
+    assert tag == "select"
+    assert "heure-fin" in [a.get("for") for a in parser.find("label")]
+    tag, attrs = parser.by_id("duree")
     assert tag == "output"
-    assert attrs.get("for") == "heure-debut"
+    assert attrs.get("for") == "heure-debut heure-fin"
+    # HTML servi : début 08:00, fins de 08:30 à 22:00, 08:30 sélectionnée
+    # (une heure acceptée : 09:00 est proposée).
+    ends = select_options(html, "heure-fin")
+    assert [a.get("value") for a in ends][:2] == ["08:30", "09:00"]
+    assert [a.get("value") for a in ends if "selected" in a] == ["08:30"]
     source = js("nouvelle-reservation.js")
     assert "SLOT_MINUTES = 30" in source
     assert "return startMinutes + SLOT_MINUTES;" in function_body(source, "endOf")
-    assert "A.setText(endOutput" in function_body(source, "updateEnd")
+    assert "A.setText(durationOutput" in function_body(source, "updateEnd")
     assert "LAST_START_MINUTES = 21 * 60 + 30" in source
+    # Jour différent refusé : aucune fin après 22 h 00 n'est proposée.
+    assert "CLOSING_MINUTES = 22 * 60" in source
+    assert "minutes <= CLOSING_MINUTES" in function_body(source, "endChoices")
 
 
 def test_note_is_limited_to_500_characters(page_client: TestClient) -> None:
