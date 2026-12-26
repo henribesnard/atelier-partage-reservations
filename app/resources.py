@@ -20,13 +20,21 @@ import sqlite3
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, StrictInt, ValidationInfo, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    StrictInt,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from app.auth import CurrentUser, ProtectedRoute, check_admin, current_user, require_admin
 from app.config import get_db_path
 from app.db import connect, format_utc, transaction, utc_now
 from app.errors import ApiError
+from app.text_rules import check_payload_texts
 
 NAME_MAX_LENGTH = 100
 DESCRIPTION_MAX_LENGTH = 1000
@@ -58,6 +66,14 @@ class ResourceCreate(BaseModel):
     description: str
     capacity: StrictInt | None = None
     usage_info: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_texts(cls, data: Any) -> Any:
+        # Avant toute autre validation (session 12) : caractère de contrôle
+        # ou demi-caractère de substitution isolé, dans un champ connu ou
+        # non ; seule la description admet sauts de ligne et tabulations.
+        return check_payload_texts(data, multiline_fields={"description"})
 
     @field_validator("name")
     @classmethod

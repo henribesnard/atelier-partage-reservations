@@ -124,30 +124,33 @@ def test_failed_login_creates_no_session(
 
 
 @pytest.mark.parametrize(
-    ("content", "content_type"),
+    ("content", "content_type", "code"),
     [
-        (b'{"login": "membre1", "password": "plume-orange-17"}', "text/plain"),
-        (b"login=membre1&password=plume-orange-17", "application/x-www-form-urlencoded"),
-        (b'{"login": "membre1", "password": "plume-orange-17"}', None),
-        (b"{pas du json", "application/json"),
-        (b"\xff\xfe", "application/json"),
-        (b"[]", "application/json"),
-        (b'"membre1"', "application/json"),
-        (b"{}", "application/json"),
-        (b'{"login": "membre1"}', "application/json"),
-        (b'{"password": "plume-orange-17"}', "application/json"),
-        (b'{"login": 1, "password": "plume-orange-17"}', "application/json"),
-        (b'{"login": "membre1", "password": null}', "application/json"),
+        (b'{"login": "membre1", "password": "plume-orange-17"}', "text/plain", "invalid_request"),
+        (b"login=membre1&password=plume-orange-17", "application/x-www-form-urlencoded", "invalid_request"),
+        (b'{"login": "membre1", "password": "plume-orange-17"}', None, "invalid_request"),
+        (b"{pas du json", "application/json", "invalid_request"),
+        (b"\xff\xfe", "application/json", "invalid_text"),
+        (b"[]", "application/json", "invalid_request"),
+        (b'"membre1"', "application/json", "invalid_request"),
+        (b"{}", "application/json", "invalid_request"),
+        (b'{"login": "membre1"}', "application/json", "invalid_request"),
+        (b'{"password": "plume-orange-17"}', "application/json", "invalid_request"),
+        (b'{"login": 1, "password": "plume-orange-17"}', "application/json", "invalid_request"),
+        (b'{"login": "membre1", "password": null}', "application/json", "invalid_request"),
     ],
 )
 def test_login_rejects_non_json_or_malformed_body(
-    anonymous_client: TestClient, content: bytes, content_type: str | None
+    anonymous_client: TestClient, content: bytes, content_type: str | None, code: str
 ) -> None:
+    # Session 12 : un corps qui n'est pas de l'UTF-8 valide (``\xff\xfe``)
+    # est refusé par ``invalid_text`` (critère 5) ; les autres restent
+    # ``invalid_request``.
     headers = {"Content-Type": content_type} if content_type else {}
     response = anonymous_client.post(LOGIN_URL, content=content, headers=headers)
 
     assert response.status_code == 400
-    assert response.json()["erreur"]["code"] == "invalid_request"
+    assert response.json()["erreur"]["code"] == code
     assert "set-cookie" not in response.headers
 
 
