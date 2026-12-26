@@ -3,11 +3,22 @@
 Toute erreur renvoie le corps ``{"erreur": {"code": ..., "message": ...}}``,
 avec éventuellement ``details`` (et ``correlation_id`` pour une erreur
 interne). Le code machine est en anglais, le message en français.
+
+Journal d'une erreur interne (retour 9, journaliseur ``app.errors``) : un
+seul enregistrement, de niveau ``ERROR``, qui contient l'identifiant de
+corrélation renvoyé au client, la méthode et le chemin de la requête (sans
+chaîne de requête), le nom qualifié du type de l'exception et de ses causes
+chaînées (``__cause__`` et ``__context__``), et pour chacune la pile réduite à
+fichier, ligne et fonction de chaque cadre. Il ne contient jamais le message
+d'une exception, les variables locales, la ligne de code source (elle peut
+porter une valeur littérale), les en-têtes (donc ni cookie), le corps, ni
+``exc_info`` ou ``stack_info`` : ``logging`` ne formate donc aucune trace.
 """
 
 from __future__ import annotations
 
 import logging
+import traceback
 import uuid
 from typing import Any
 
@@ -137,12 +148,68 @@ async def _http_error_handler(
     )
 
 
+# Nombre maximal d'exceptions chaînées décrites dans le journal.
+_MAX_CHAINED_EXCEPTIONS = 10
+
+
+def _type_name(exc: BaseException) -> str:
+    """Nom qualifié du type, sans le message de l'exception."""
+    exc_type = type(exc)
+    module = exc_type.__module__
+    if module == "builtins":
+        return exc_type.__qualname__
+    return f"{module}.{exc_type.__qualname__}"
+
+
+def _frame_lines(exc: BaseException) -> list[str]:
+    """Fichier, ligne et fonction de chaque cadre, sans source ni locales."""
+    return [
+        f"  {frame.f_code.co_filename}:{lineno} {frame.f_code.co_name}"
+        for frame, lineno in traceback.walk_tb(exc.__traceback__)
+    ]
+
+
+def describe_exception(exc: BaseException) -> str:
+    """Décrit une exception pour le journal sans aucune valeur qu'elle porte.
+
+    Seuls les types (l'exception, puis ses causes chaînées) et les
+    emplacements dans le code sont repris ; ni ``str(exc)``, ni ``args``,
+    ni variables locales, ni ligne de source.
+    """
+    lines: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    label = "exception"
+    while current is not None and id(current) not in seen:
+        if len(seen) >= _MAX_CHAINED_EXCEPTIONS:
+            lines.append("autres causes chaînées omises")
+            break
+        seen.add(id(current))
+        lines.append(f"{label}={_type_name(current)}")
+        lines.extend(_frame_lines(current))
+        if current.__cause__ is not None:
+            current, label = current.__cause__, "cause"
+        elif current.__context__ is not None and not current.__suppress_context__:
+            current, label = current.__context__, "contexte"
+        else:
+            current = None
+    return "\n".join(lines)
+
+
 class InternalErrorMiddleware:
     """Intercepte toute exception imprévue et renvoie une erreur ``500``.
 
-    La trace complète part dans le journal avec un identifiant de corrélation
-    aléatoire ; la réponse ne contient que ce même identifiant et un message
-    générique.
+    La réponse ne contient qu'un message générique et un identifiant de
+    corrélation aléatoire. Le journal ``app.errors`` reçoit un seul
+    enregistrement avec ce même identifiant, la méthode, le chemin sans
+    chaîne de requête, et la description de ``describe_exception`` (types et
+    pile fichier/ligne/fonction) : jamais le message de l'exception, ses
+    variables locales, ``exc_info`` ni la trace formatée.
+
+    Si la réponse a déjà commencé (réponse en flux), elle ne peut plus être
+    changée : l'exception est journalisée de la même façon puis absorbée, et
+    le serveur ferme la connexion d'une réponse restée inachevée. Elle n'est
+    pas relancée, sinon le serveur la journaliserait avec sa trace complète.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -165,18 +232,20 @@ class InternalErrorMiddleware:
             await self.app(scope, receive, tracking_send)
         except Exception as exc:
             correlation_id = uuid.uuid4().hex
-            # Seuls la méthode et le chemin sont journalisés : ni en-têtes
-            # (cookies), ni chaîne de requête, ni corps.
+            # Ni en-têtes (cookies), ni chaîne de requête, ni corps, ni
+            # message d'exception : voir la docstring du module.
             logger.error(
-                "Erreur interne correlation_id=%s %s %s",
+                "Erreur interne correlation_id=%s %s %s%s\n%s",
                 correlation_id,
                 scope.get("method", ""),
                 scope.get("path", ""),
-                exc_info=exc,
+                " (réponse déjà commencée, interrompue)" if response_started else "",
+                describe_exception(exc),
             )
             if response_started:
-                # Impossible de changer une réponse déjà commencée.
-                raise
+                # Impossible de changer une réponse déjà commencée : rendre
+                # la main sans la terminer fait fermer la connexion.
+                return
             response = JSONResponse(
                 status_code=500,
                 content=error_body(

@@ -637,10 +637,12 @@ def test_note_never_appears_in_logs(
     assert failed.status_code == 500
     correlation_id = _error(failed)["correlation_id"]
 
-    # L'erreur interne est bien journalisée, avec sa trace…
+    # L'erreur interne est bien journalisée, avec son identifiant de
+    # corrélation et le type de l'exception (retour 9 : jamais le message)…
     assert correlation_id in caplog.text
-    assert "panne simulée" in caplog.text
-    # … mais la note n'apparaît dans aucun enregistrement, quel que soit le niveau.
+    assert "RuntimeError" in caplog.text
+    assert "panne simulée" not in caplog.text
+    # … et la note n'apparaît dans aucun enregistrement, quel que soit le niveau.
     assert any(record.levelno >= logging.ERROR for record in caplog.records)
     for record in caplog.records:
         assert SECRET_NOTE not in record.getMessage()
