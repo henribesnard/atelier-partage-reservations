@@ -1,7 +1,8 @@
 """Réservations : création (session 07), consultation et annulation (session 08).
 
 - ``POST /api/v1/bookings`` crée une réservation ``confirmee`` pour une à dix
-  ressources sur un créneau standard (RG-03, RG-04, RG-05, AC-05 à AC-07).
+  ressources sur un créneau d'une ou plusieurs demi-heures consécutives du même
+  jour, de 30 minutes à 14 heures (RG-02 à RG-05, AC-05 à AC-07, retour 10).
 - ``GET /api/v1/bookings`` liste les réservations visibles : les siennes pour
   un membre, toutes pour un administrateur (RG-06, AC-08, AC-10), avec
   filtres ``resource_id``, ``start``/``end`` (31 jours au plus) et

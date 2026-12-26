@@ -152,20 +152,29 @@ def test_end_before_or_equal_to_start_is_invalid_interval(start: datetime, end: 
     assert error_of(excinfo) == (400, "invalid_interval")
 
 
+# Session 18 (retour 10) : une durée autre que 30 minutes n'est plus refusée
+# en soi. Les trois cas d'origine sont conservés : une heure est acceptée,
+# une borne hors demi-heure reste refusée (``slot_not_aligned``). Seul un
+# début et une fin de jours civils de Paris différents donnent
+# ``invalid_duration``.
 @pytest.mark.parametrize(
-    ("start", "end"),
+    ("start", "end", "expected"),
     [
-        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 11)),
-        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 10, 15)),
-        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 10, 30, 1)),
+        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 11), None),
+        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 10, 15), "slot_not_aligned"),
+        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 10, 30, 1), "slot_not_aligned"),
+        (paris(2030, 6, 3, 21, 30), paris(2030, 6, 4, 8), "invalid_duration"),
     ],
 )
-def test_duration_other_than_thirty_minutes_is_invalid_duration(
-    start: datetime, end: datetime
+def test_duration_other_than_thirty_minutes_follows_the_multi_slot_rule(
+    start: datetime, end: datetime, expected: str | None
 ) -> None:
+    if expected is None:
+        assert validate_slot(start, end, NOW) == (to_utc(start), to_utc(end))
+        return
     with pytest.raises(ApiError) as excinfo:
         validate_slot(start, end, NOW)
-    assert error_of(excinfo) == (400, "invalid_duration")
+    assert error_of(excinfo) == (400, expected)
 
 
 @pytest.mark.parametrize(
@@ -181,19 +190,24 @@ def test_bounds_off_the_half_hour_are_slot_not_aligned(start: datetime, end: dat
     assert error_of(excinfo) == (400, "slot_not_aligned")
 
 
+# Session 18 : 23:30 puis 00:00 le lendemain tombe sur deux jours civils de
+# Paris ; le contrôle de jour (``invalid_duration``) précède celui des heures
+# d'ouverture, dans l'ordre conservé de ``validate_slot``.
 @pytest.mark.parametrize(
-    ("start", "end"),
+    ("start", "end", "expected"),
     [
-        (paris(2030, 6, 3, 7, 30), paris(2030, 6, 3, 8)),
-        (paris(2030, 6, 3, 22), paris(2030, 6, 3, 22, 30)),
-        (paris(2030, 6, 3, 23, 30), paris(2030, 6, 4, 0)),
-        (paris(2030, 6, 4, 0), paris(2030, 6, 4, 0, 30)),
+        (paris(2030, 6, 3, 7, 30), paris(2030, 6, 3, 8), "outside_opening_hours"),
+        (paris(2030, 6, 3, 22), paris(2030, 6, 3, 22, 30), "outside_opening_hours"),
+        (paris(2030, 6, 3, 23, 30), paris(2030, 6, 4, 0), "invalid_duration"),
+        (paris(2030, 6, 4, 0), paris(2030, 6, 4, 0, 30), "outside_opening_hours"),
     ],
 )
-def test_slot_outside_opening_hours_is_refused(start: datetime, end: datetime) -> None:
+def test_slot_outside_opening_hours_is_refused(
+    start: datetime, end: datetime, expected: str
+) -> None:
     with pytest.raises(ApiError) as excinfo:
         validate_slot(start, end, NOW)
-    assert error_of(excinfo) == (400, "outside_opening_hours")
+    assert error_of(excinfo) == (400, expected)
 
 
 def test_opening_hours_follow_paris_time_not_utc() -> None:
@@ -249,7 +263,9 @@ def test_slot_accepts_any_offset_and_rejects_naive_datetimes() -> None:
 def test_error_codes_are_distinct() -> None:
     cases: list[tuple[datetime, datetime]] = [
         (paris(2030, 6, 3, 10, 30), paris(2030, 6, 3, 10)),
-        (paris(2030, 6, 3, 10), paris(2030, 6, 3, 11)),
+        # Session 18 : jours civils différents (une heure le même jour est
+        # désormais acceptée, voir ci-dessous).
+        (paris(2030, 6, 3, 21, 30), paris(2030, 6, 4, 8)),
         (paris(2030, 6, 3, 10, 15), paris(2030, 6, 3, 10, 45)),
         (paris(2030, 6, 3, 22), paris(2030, 6, 3, 22, 30)),
         (paris(2030, 6, 3, 8), paris(2030, 6, 3, 8, 30)),
@@ -268,6 +284,8 @@ def test_error_codes_are_distinct() -> None:
         "outside_opening_hours",
         "slot_in_past",
     ]
+    # L'ancien cas 10:00–11:00 est accepté par la nouvelle règle.
+    validate_slot(paris(2030, 6, 3, 10), paris(2030, 6, 3, 11), NOW)
 
 
 # --- validate_period --------------------------------------------------------
