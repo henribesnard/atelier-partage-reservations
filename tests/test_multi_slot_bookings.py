@@ -319,3 +319,149 @@ def test_long_booking_is_one_busy_interval_and_one_listed_booking(
             (booking["id"], f"{DAY}T10:00:00+01:00", f"{DAY}T12:00:00+01:00")
         ]
         assert [resource["id"] for resource in items[0]["resources"]] == [4, 1]
+
+
+# --- Critère 7 : écran Nouvelle réservation ---------------------------------
+#
+# Comme pour les sessions 09 et 16, aucun navigateur ni Node : le HTML servi
+# est lu avec ``html.parser`` et les fonctions du script sont lues dans son
+# texte. Le rendu réel est vérifié en recette.
+
+ALL_ENDS = [f"{m // 60:02d}:{m % 60:02d}" for m in range(8 * 60 + 30, 22 * 60 + 1, 30)]
+
+
+def _new_booking_script() -> str:
+    from tests.test_pages_connexion_disponibilite import static_text, strip_js_comments
+
+    return strip_js_comments(static_text("nouvelle-reservation.js"))
+
+
+def test_end_time_select_is_served_with_its_label(anonymous_client: TestClient) -> None:
+    from tests.test_pages_connexion_disponibilite import parse
+    from tests.test_pages_membre import select_options
+
+    html = anonymous_client.get("/nouvelle-reservation").text
+    parser = parse(html)
+    tag, attrs = parser.by_id("heure-fin")
+    assert tag == "select"
+    assert attrs.get("name") == "fin"
+    labels = [label for label in parser.find("label") if label.get("for") == "heure-fin"]
+    assert len(labels) == 1
+    assert ">Heure de fin</label>" in html
+
+    # Début par défaut du HTML : 08:00 (première option). Fins : 08:30 à
+    # 22:00 par pas de 30 minutes, 08:30 (début + 30 minutes) sélectionnée.
+    starts = select_options(html, "heure-debut")
+    assert starts[0].get("value") == "08:00"
+    ends = select_options(html, "heure-fin")
+    assert [option.get("value") for option in ends] == ALL_ENDS
+    assert len(ends) == 28
+    assert [option.get("value") for option in ends if "selected" in option] == ["08:30"]
+    assert all("disabled" not in option for option in ends)
+
+    # Durée affichée sous la liste et dans le résumé.
+    tag, attrs = parser.by_id("duree")
+    assert tag == "output"
+    assert attrs.get("for") == "heure-debut heure-fin"
+    assert attrs.get("aria-live") == "polite"
+    tag, _ = parser.by_id("resume-duree")
+    assert tag == "dd"
+    assert "<dt>Durée</dt>" in html
+    assert "de 30 minutes à 14 heures" in html
+
+
+def test_script_computes_end_choices_from_start_to_22h() -> None:
+    from tests.test_pages_membre import function_body
+
+    source = _new_booking_script()
+    assert "CLOSING_MINUTES = 22 * 60;" in source
+    assert "SLOT_MINUTES = 30;" in source
+    choices = function_body(source, "endChoices")
+    assert (
+        "for (var minutes = endOf(startMinutes); minutes <= CLOSING_MINUTES; "
+        "minutes += SLOT_MINUTES)" in choices
+    )
+    assert "ends.push(minutes);" in choices
+    assert "return startMinutes + SLOT_MINUTES;" in function_body(source, "endOf")
+
+    # Les options sont créées avec textContent (createElement), et la fin
+    # revient à début + 30 minutes quand le début change.
+    render = function_body(source, "renderEndOptions")
+    assert "endChoices(startMinutes).forEach" in render
+    assert "A.createElement('option', minutesToLabel(minutes))" in render
+    assert "option.value = minutesToValue(minutes);" in render
+    assert "endSelect.value = minutesToValue(endOf(startMinutes));" in render
+    update = function_body(source, "updateEnd")
+    assert "startMinutes !== endsStartMinutes" in update
+    assert "renderEndOptions(startMinutes)" in update
+    assert "durationLabel(endMinutes - startMinutes)" in update
+
+    # Une fin lue doit faire partie des fins possibles du début choisi.
+    assert "endChoices(startMinutes).indexOf(minutes) === -1 ? null : minutes" in function_body(
+        source, "parseEnd"
+    )
+    read = function_body(source, "readForm")
+    assert "var endMinutes = parseEnd(endSelect.value, startMinutes);" in read
+    assert "return { error: TEXTS.invalidEnd };" in read
+    assert "end: day + 'T' + minutesToValue(endMinutes)," in read
+
+
+def test_script_formats_duration_and_shows_it_in_summary() -> None:
+    from tests.test_pages_membre import function_body
+
+    source = _new_booking_script()
+    duration = function_body(source, "durationLabel")
+    assert "return rest + ' min';" in duration
+    assert "return rest === 0 ? hours + ' h' : hours + ' h ' + pad(rest);" in duration
+    summary = function_body(source, "showSummary")
+    assert "A.setText(summaryTimes, slotText(request) + ' (heure de Paris)');" in summary
+    assert (
+        "A.setText(summaryDuration, durationLabel(request.endMinutes - request.startMinutes));"
+        in summary
+    )
+
+
+def test_previous_screen_behaviours_remain() -> None:
+    from tests.test_pages_membre import function_body
+
+    source = _new_booking_script()
+    # Session 16 : débuts passés désactivés ; session 17 : résultat inconnu.
+    assert "isPastStart(day, minutes)" in function_body(source, "applyPastStarts")
+    assert "updateEnd();" in function_body(source, "applyPastStarts")
+    assert "showUnknownResult();" in function_body(source, "confirmBooking")
+    assert "timeoutMs: CONFIRM_TIMEOUT_MS" in function_body(source, "confirmBooking")
+
+
+def test_body_built_by_page_for_a_long_booking_is_accepted(member_client: TestClient) -> None:
+    # Corps envoyé par la page (heures locales de Paris, sans décalage).
+    body = {"resource_ids": [1], "start": f"{DAY}T08:00", "end": f"{DAY}T22:00", "note": None}
+    response = member_client.post(URL, json=body)
+    assert response.status_code == 201, response.text
+    assert response.json()["end"] == f"{DAY}T22:00:00+01:00"
+
+
+# --- Autres écrans : rien à modifier (« À faire », point 4) -----------------
+
+
+def test_availability_screen_marks_every_half_hour_of_an_interval() -> None:
+    from tests.test_pages_connexion_disponibilite import static_text, strip_js_comments
+    from tests.test_pages_membre import function_body
+
+    source = strip_js_comments(static_text("disponibilite.js"))
+    busy = function_body(source, "busySlotKeys")
+    assert (
+        "for (var time = Math.floor(start / SLOT_MS) * SLOT_MS; time < end; time += SLOT_MS)"
+        in busy
+    )
+    assert "keys[parisKey(time)] = true;" in busy
+
+
+def test_my_bookings_and_administration_show_start_and_end() -> None:
+    from tests.test_pages_connexion_disponibilite import static_text, strip_js_comments
+
+    for name in ("mes-reservations.js", "administration.js"):
+        source = strip_js_comments(static_text(name))
+        assert (
+            "A.formatTime(booking.start) + ' – ' + A.formatTime(booking.end) + ' (heure de Paris)'"
+            in source
+        ), name
