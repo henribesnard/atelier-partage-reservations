@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -213,12 +214,60 @@ def test_date_field_and_half_hour_start_times(page_client: TestClient) -> None:
 BROWSER_CLOCK = ("Date.now(", "new Date()")
 
 
+class SelectOptionsParser(HTMLParser):
+    """Options (attributs) du seul ``<select id=…>`` visé, sans celles des autres listes."""
+
+    def __init__(self, select_id: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.select_id = select_id
+        self.inside = False
+        self.found = 0
+        self.options: list[dict[str, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "select" and values.get("id") == self.select_id:
+            self.inside = True
+            self.found += 1
+        elif tag == "option" and self.inside:
+            self.options.append(values)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "select":
+            self.inside = False
+
+
+def select_options(html: str, select_id: str) -> list[dict[str, str | None]]:
+    parser = SelectOptionsParser(select_id)
+    parser.feed(html)
+    parser.close()
+    assert parser.found == 1, select_id
+    return parser.options
+
+
+def test_select_options_ignores_other_lists_of_the_page() -> None:
+    # Une autre liste de la page (par exemple des heures de fin) ne compte pas
+    # parmi les heures de début.
+    html = (
+        '<select id="heure-debut"><option value="08:00">08 h 00</option>'
+        '<option value="08:30">08 h 30</option></select>'
+        '<select id="heure-fin"><option value="08:30">08 h 30</option>'
+        '<option value="09:00" disabled>09 h 00</option></select>'
+    )
+    starts = select_options(html, "heure-debut")
+    assert [a.get("value") for a in starts] == ["08:00", "08:30"]
+    assert all("disabled" not in attrs for attrs in starts)
+    assert len(select_options(html, "heure-fin")) == 2
+
+
 def test_served_start_times_are_all_enabled_in_html(page_client: TestClient) -> None:
-    # Les 28 heures restent servies ; seule la page, d'après l'heure du
-    # serveur, pose ``disabled`` sur celles qui sont passées.
-    parser = parse(page_client.get("/nouvelle-reservation").text)
-    options = [a for n, a in parser.elements if n == "option"]
-    assert len(options) == 28
+    # Les 28 heures de début restent servies ; seule la page, d'après l'heure
+    # du serveur, pose ``disabled`` sur celles qui sont passées. Seules les
+    # options de ``<select id="heure-debut">`` sont comptées : d'autres listes
+    # de la page n'entrent pas dans ce contrôle.
+    options = select_options(page_client.get("/nouvelle-reservation").text, "heure-debut")
+    values = [a.get("value") for a in options]
+    assert values == [f"{m // 60:02d}:{m % 60:02d}" for m in range(8 * 60, 22 * 60, 30)]
     assert all("disabled" not in attrs for attrs in options)
 
 
