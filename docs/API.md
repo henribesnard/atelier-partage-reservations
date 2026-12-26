@@ -226,7 +226,7 @@ Corps JSON (aucun autre champ n'est accepté) :
 | Champ | Obligatoire | Règle |
 | --- | --- | --- |
 | `type` | oui | `salle` ou `equipement`. |
-| `name` | oui | Texte, rogné ; 1 à 100 caractères après rognage. |
+| `name` | oui | Texte, rogné ; 1 à 100 caractères après rognage ; au moins un caractère **visible** : lettre, chiffre, ponctuation ou symbole Unicode (catégories `L*`, `N*`, `P*`, `S*`). Un nom vide ou fait uniquement d'espaces, de caractères de format (U+200B à U+200D, U+2060, U+FEFF), de marques combinantes seules (U+0301) ou d'autres caractères sans glyphe est refusé (`name_empty`). |
 | `description` | oui | Texte, rogné ; 1 000 caractères au plus après rognage (peut être vide). Saut de ligne, retour chariot et tabulation admis ; tout autre caractère de contrôle refusé (`invalid_text`). |
 | `capacity` | non | Entier JSON ≥ 1, ou `null`. Ni décimal (`2.0`), ni texte (`"4"`), ni booléen. |
 | `usage_info` | non | Salle uniquement. Texte, rogné ; 500 caractères au plus ; vide après rognage, il est enregistré à `null`. Toute valeur non `null` sur un `equipement` est refusée. |
@@ -241,7 +241,7 @@ Réponse `201` : la ressource créée (représentation ci-dessus, `status` `acti
 
 | HTTP | `code` | Cas |
 | --- | --- | --- |
-| `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`role`, `status`, `id`…) ou de mauvais type, nom vide ou trop long, description ou `usage_info` trop longue, `usage_info` sur un équipement, capacité non entière ou inférieure à 1. `details` indique le champ (`body.name`…) et le type d'erreur (`name_empty`, `name_too_long`, `description_too_long`, `usage_info_too_long`, `usage_info_not_allowed`, `capacity_out_of_range`, `int_type`, `extra_forbidden`, `missing`…). |
+| `400` | `invalid_request` | JSON mal formé ou non objet, champ manquant, inconnu (`role`, `status`, `id`…) ou de mauvais type, nom vide, sans caractère visible ou trop long, description ou `usage_info` trop longue, `usage_info` sur un équipement, capacité non entière ou inférieure à 1. `details` indique le champ (`body.name`…) et le type d'erreur (`name_empty`, `name_too_long`, `description_too_long`, `usage_info_too_long`, `usage_info_not_allowed`, `capacity_out_of_range`, `int_type`, `extra_forbidden`, `missing`…). |
 | `400` | `invalid_text` | Caractère de contrôle ou caractère Unicode incomplet dans `type`, `name`, `usage_info` ou un nom de champ, caractère de contrôle autre que saut de ligne, retour chariot et tabulation dans `description`, corps non UTF-8 (voir « Textes invalides »). Passe avant toute autre erreur du corps. |
 | `401` | `not_authenticated` | Session absente, expirée ou invalide. |
 | `403` | `csrf_invalid` | En-tête `X-CSRF-Token` absent ou faux. |
