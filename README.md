@@ -44,6 +44,25 @@ Au démarrage, l'application ouvre le fichier SQLite (`ATELIER_DB_PATH`, défaut
 
 Une valeur relative de `ATELIER_DB_PATH` s'entend depuis le répertoire courant. Le dossier `data/` est ignoré par git.
 
+### Contrôle de la base au démarrage
+
+Avant d'écrire quoi que ce soit, l'application examine en lecture seule le fichier désigné.
+
+| Fichier désigné | Décision |
+| --- | --- |
+| absent, vide (0 octet), ou base SQLite sans aucune table, index, vue ni déclencheur et `user_version` 0 | **base neuve** acceptée : schéma et données de démonstration créés |
+| base de l'atelier : `user_version` de 1 à la dernière migration connue, tables `user`, `user_session`, `resource`, `booking` et `booking_resource` présentes | **acceptée** : seules les migrations manquantes sont appliquées, les données sont conservées |
+| dossier, fichier qui n'est pas une base SQLite, base d'une autre application (objets de schéma avec `user_version` 0), base de l'atelier incomplète (table manquante), base plus récente que le code, base en mode WAL avec des modifications en attente | **refusée** |
+
+Un refus arrête le serveur avant qu'il n'écoute, avec un code de sortie non nul, sans trace Python et **sans modifier le fichier** (aucun fichier `-journal`, `-wal` ou `-shm` n'est créé à côté). La sortie d'erreur affiche un message qui nomme la cause, par exemple :
+
+```text
+Démarrage refusé : la base contient déjà 1 objet(s) de schéma (tables, index, vues…) d'une autre application et n'a pas de version de l'atelier (user_version 0). Fichier désigné : /chemin/vers/notes.db. Ce fichier n'a pas été modifié. Désignez une base de l'atelier, un fichier absent ou vide avec la variable ATELIER_DB_PATH (défaut : data/atelier.db).
+ERROR:    Application startup failed. Exiting.
+```
+
+Les autres causes affichées : « le chemin désigne un dossier, pas un fichier de base », « le fichier n'est pas une base SQLite », « la base est en version N, plus récente que ce code », « la base est en version N mais il lui manque les tables de l'atelier : … », « le fichier a des modifications en attente dans son journal WAL ». L'application ne répare ni ne convertit une base refusée : désignez un autre fichier.
+
 ### Comptes de démonstration (fictifs)
 
 Ces mots de passe sont fictifs et publics : ils ne servent qu'à la démonstration locale. La base ne stocke que leur empreinte `scrypt`.

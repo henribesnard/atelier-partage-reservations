@@ -13,6 +13,7 @@ import pytest
 from app import db as app_db
 from app.db import (
     MIGRATIONS_DIR,
+    DatabaseRefusedError,
     MigrationError,
     apply_migrations,
     connect,
@@ -511,8 +512,9 @@ def test_database_newer_than_code_is_refused(initialized_db: Path, fixed_clock) 
     finally:
         connection.close()
 
-    with pytest.raises(MigrationError):
+    with pytest.raises(DatabaseRefusedError) as info:
         init_db(initialized_db, clock=fixed_clock)
+    assert info.value.reason == "newer_version"
 
     connection = connect(initialized_db)
     try:
@@ -530,8 +532,9 @@ def test_existing_foreign_database_is_not_reset(tmp_path: Path, fixed_clock) -> 
     raw.commit()
     raw.close()
 
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(DatabaseRefusedError) as info:
         init_db(path, clock=fixed_clock)
+    assert info.value.reason == "foreign_schema"
 
     raw = sqlite3.connect(path)
     try:
