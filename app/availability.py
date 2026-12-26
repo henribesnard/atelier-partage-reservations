@@ -6,6 +6,11 @@ réservations ``confirmee`` qui chevauchent la période ``[start, end)``.
 
 La réponse ne révèle jamais le réservant ni la note : seules les bornes des
 intervalles occupés sont renvoyées (RG-06).
+
+La réponse donne aussi ``now`` (session 16, retour 4) : l'instant courant
+selon l'horloge du serveur (``app.state.clock``), en heure de Paris à la
+seconde. L'interface s'en sert pour marquer « Passé » les créneaux dont le
+début lui est strictement antérieur, sans dépendre de l'horloge du navigateur.
 """
 
 from __future__ import annotations
@@ -20,7 +25,13 @@ from app.config import get_db_path
 from app.db import connect, format_utc
 from app.errors import ApiError
 from app.resources import ResourceType
-from app.timeslots import format_paris, parse_instant, parse_stored_utc, validate_period
+from app.timeslots import (
+    format_paris,
+    get_now,
+    parse_instant,
+    parse_stored_utc,
+    validate_period,
+)
 
 _ALLOWED_PARAMS = frozenset({"start", "end", "type", "resource_ids"})
 
@@ -121,6 +132,7 @@ def get_availability(
     return {
         "start": format_paris(period_start),
         "end": format_paris(period_end),
+        "now": format_paris(get_now(request)),
         "resources": [
             {
                 "id": row["id"],

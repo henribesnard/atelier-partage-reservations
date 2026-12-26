@@ -204,7 +204,7 @@ def test_response_never_reveals_who_booked_or_the_note(
     for forbidden in ("user", "user_id", "display_name", "login", "note"):
         assert forbidden not in keys
     # Clés autorisées, à toute profondeur.
-    assert keys <= {"start", "end", "resources", "id", "name", "type", "busy"}
+    assert keys <= {"start", "end", "now", "resources", "id", "name", "type", "busy"}
     text = response.text
     assert SECRET_NOTE not in text
     for login, display_name in db_conn.execute("SELECT login, display_name FROM user"):
