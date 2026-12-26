@@ -359,12 +359,12 @@ La réponse ne révèle jamais qui a réservé ni la note de la réservation (RG
 Le module `app.timeslots` centralise les règles horaires ; la création de réservation (session 07) les réutilise.
 
 - `parse_instant(value, field)` : lit une date et heure selon les règles ci-dessus et la renvoie en UTC (`400 invalid_datetime` sinon).
-- `validate_slot(start, end, now)` : vérifie un créneau de réservation et renvoie ses bornes en UTC. Contrôles, dans cet ordre, chacun avec `400` et son code :
+- `validate_slot(start, end, now)` : vérifie un créneau de réservation et renvoie ses bornes en UTC. Toute durée de 30 minutes à 14 heures est acceptée, par pas de 30 minutes, début et fin le même jour civil de Paris (session 18, retour 10 : `08:00–22:00` est accepté). Contrôles, dans cet ordre, chacun avec `400` et son code :
 
   | `code` | Cas |
   | --- | --- |
   | `invalid_interval` | Fin antérieure ou égale au début. |
-  | `invalid_duration` | Durée différente de 30 minutes. |
+  | `invalid_duration` | Début et fin qui ne tombent pas le même jour civil, heure de Paris (par exemple 21:30 puis 08:00 le lendemain). C'est le seul cas de ce code (session 18, retour 10). |
   | `slot_not_aligned` | Une borne n'est pas sur une heure pile ou une demi-heure (secondes comprises). |
   | `outside_opening_hours` | Début avant 08 h 00 ou fin après 22 h 00, heure de Paris, le jour du début. `21:30–22:00` est accepté. |
   | `slot_in_past` | Début antérieur à `now` (un début égal à `now` est accepté). |
@@ -379,7 +379,7 @@ Le module `app.timeslots` centralise les règles horaires ; la création de rés
 
 Accès : session valide (membre ou administrateur), en-tête `X-CSRF-Token`. Un administrateur réserve pour lui-même avec cette même route. L'auteur de la réservation est toujours l'utilisateur de la session, jamais une valeur du corps.
 
-Crée une réservation `confirmee`, immédiatement, pour une à dix ressources sur un créneau standard (RG-03, RG-04, RG-05). La demande est enregistrée pour toutes les ressources ou pour aucune.
+Crée une réservation `confirmee`, immédiatement, pour une à dix ressources sur un créneau d'une ou plusieurs demi-heures consécutives du même jour (RG-02 à RG-05). La demande est enregistrée pour toutes les ressources ou pour aucune.
 
 Corps JSON (aucun autre champ n'est accepté) :
 
@@ -390,7 +390,7 @@ Corps JSON (aucun autre champ n'est accepté) :
 | `end` | oui | Date et heure de la fin. |
 | `note` | non | Texte ou `null`, rogné ; 500 caractères au plus après rognage ; vide après rognage, il est enregistré à `null`. Texte brut, jamais interprété comme HTML. Saut de ligne, retour chariot et tabulation admis ; tout autre caractère de contrôle refusé (`invalid_text`). |
 
-Le créneau suit les règles de `validate_slot` (voir « Règles de créneau ») : exactement 30 minutes, bornes sur `:00` ou `:30`, entre 08 h 00 et 22 h 00 heure de Paris, début non passé (un début égal à l'instant courant est accepté).
+Le créneau suit les règles de `validate_slot` (voir « Règles de créneau ») : une ou plusieurs demi-heures consécutives, de 30 minutes à 14 heures, début et fin le même jour civil de Paris, bornes sur `:00` ou `:30`, entre 08 h 00 et 22 h 00 heure de Paris, début non passé (un début égal à l'instant courant est accepté). Une réservation de plusieurs demi-heures reste une seule réservation (session 18, retour 10) : elle est refusée en entier (`409 booking_conflict`) si une seule de ses demi-heures est déjà prise pour l'une des ressources demandées, s'annule en une fois et apparaît comme un seul intervalle dans `busy` de `GET /api/v1/availability` et comme une seule entrée de `GET /api/v1/bookings`.
 
 Exemple :
 
