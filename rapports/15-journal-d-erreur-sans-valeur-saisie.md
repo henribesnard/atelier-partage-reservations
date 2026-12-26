@@ -2,10 +2,7 @@
 
 ## État à la fin de la session
 
-**Bloquée.** Le code, les tests de la session et la documentation sont livrés, mais un test existant d'une autre session, hors des fichiers autorisés, exige l'ancien comportement :
-`tests/test_bookings_create.py::test_note_never_appears_in_logs` (ligne 642) vérifie `assert "panne simulée" in caplog.text`, autrement dit que le **message** d'une exception interne figure dans le journal. C'est exactement ce que le retour 9 interdit (critère 1). Ce test échoue donc sur la branche (`1 failed, 877 passed`), et la CI ne peut pas être verte sans l'adapter.
-
-Adaptation proposée pour ce fichier (une fois autorisé) : remplacer la ligne 642 par `assert "panne simulée" not in caplog.text` et vérifier à la place `"RuntimeError" in caplog.text` (le type) ; le reste du test (la note n'apparaît nulle part) reste inchangé et passe déjà.
+**Terminée.** Le code, les tests de la session et la documentation sont livrés (passe 1). La passe 1 était restée bloquée parce que `tests/test_bookings_create.py::test_note_never_appears_in_logs` (ligne 642, session 07) exigeait l'ancien comportement — `assert "panne simulée" in caplog.text`, c'est-à-dire la présence du **message** d'une exception interne dans le journal, ce que le retour 9 interdit. La décision du porteur `decisions/2026-12-26-tests-test-bookings-create-py-test-note-never-appears-in.md` (option A) a autorisé ce fichier pour cette session : la passe 2 adapte cette seule assertion — le message « panne simulée » doit désormais être **absent** du journal, avec le type `RuntimeError` et l'identifiant de corrélation présents (commentaire au-dessus mis à jour) ; toutes les vérifications sur la note sont gardées et aucun test n'est supprimé. La suite complète passe : `962 passed`.
 
 ## Ce qui a été fait
 
@@ -58,7 +55,7 @@ Une application de démonstration jetable (fichier temporaire hors du dépôt, b
 | 5 | oui | `test_internal_error_after_response_start_logs_without_message` (route `StreamingResponse`) ; essai réel avec uvicorn ci-dessus |
 | 6 | oui | `test_unexpected_exception_returns_500_with_correlation_id` adapté (type, `crash_route` avec fichier et ligne, identifiant, `exc_info is None`, absence de `détail technique secret` et de `Traceback`) ; `test_unexpected_exception_does_not_log_cookie_or_query` et les autres tests du fichier passent (16/16) |
 | 7 | oui | `docs/API.md` section « Erreur interne » (contenu, exclusions, exemple, cas du flux) ; docstrings du module `app/errors.py` et de `InternalErrorMiddleware` |
-| 8 | **non** | `python -m pytest` : `1 failed, 877 passed` ; l'échec est `tests/test_bookings_create.py::test_note_never_appears_in_logs` (ligne 642, hors périmètre, voir « État »). `tests/test_specification.py` reste vert (`python -m pytest -q tests/test_specification.py tests/test_acceptance.py` : 16 passed). Rapport poussé. |
+| 8 | oui | `python -m pytest` : `962 passed` (suite complète, branche fusionnée avec `origin/main`) ; `tests/test_specification.py` vert ; `tests/test_bookings_create.py::test_note_never_appears_in_logs` adapté selon la décision du porteur et vert. Rapport poussé. |
 
 ## Écarts par rapport au prompt de session
 
@@ -72,10 +69,9 @@ Une application de démonstration jetable (fichier temporaire hors du dépôt, b
 
 ## Problèmes rencontrés
 
-- `tests/test_bookings_create.py:642` (session 07) fige la présence du message de l'exception dans le journal, contraire au retour 9. Fichier hors des zones autorisées et également déclaré par la session 18 : besoin humain déclaré pour l'autoriser.
+- `tests/test_bookings_create.py:642` (session 07) figeait la présence du message de l'exception dans le journal, contraire au retour 9. Fichier hors des zones autorisées à la passe 1 : résolu par la décision du porteur (option A), puis adapté à la passe 2 sans affaiblir le test (toutes les vérifications sur la note conservées).
 - Hors périmètre, mais constaté : le journal d'accès d'uvicorn écrit la chaîne de requête (`GET /api/v1/_demo/flux?x=1`), voir « Prochaine étape ».
 
 ## Prochaine étape
 
-- Autoriser `tests/test_bookings_create.py` pour la session 15, puis adapter la ligne 642 comme décrit plus haut (passe de correction).
-- Suites proposées, hors périmètre : journal d'accès d'uvicorn qui cite la chaîne de requête ; échappement des caractères de contrôle d'un chemin dans le journal (un chemin contenant un saut de ligne encodé `%0A` produit une ligne de journal supplémentaire).
+- Aucune pour cette session. Suites proposées, hors périmètre : journal d'accès d'uvicorn qui cite la chaîne de requête ; échappement des caractères de contrôle d'un chemin dans le journal (un chemin contenant un saut de ligne encodé `%0A` produit une ligne de journal supplémentaire).
