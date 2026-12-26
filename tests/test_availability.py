@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db import connect, transaction
+from tests.conftest import MutableClock, login_client
 
 URL = "/api/v1/availability"
 JUNE_DAY = {"start": "2030-06-03T08:00", "end": "2030-06-03T22:00"}
@@ -414,3 +416,75 @@ def test_bookings_outside_period_are_ignored(
     add_booking(db_conn, [1], "2030-06-04T08:00:00Z", "2030-06-04T08:30:00Z")
     body = member_client.get(URL, params=JUNE_DAY).json()
     assert resources_by_id(body)[1]["busy"] == []
+
+
+# --- Session 16 : heure de référence du serveur (retour 4) ---------------------
+
+# 2030-06-03 10 h 15 heure de Paris (heure d'été), soit 08 h 15 UTC.
+JUNE_NOW = datetime(2030, 6, 3, 8, 15, tzinfo=UTC)
+
+
+def member_at(
+    anonymous_client: TestClient, app_clock: MutableClock, moment: datetime
+) -> TestClient:
+    """Règle l'horloge injectée sur ``moment`` puis connecte ``membre1``.
+
+    La connexion suit le réglage : une session ouverte à ``FIXED_NOW``
+    aurait expiré (8 heures sans activité) à une date ultérieure.
+    """
+    app_clock.now = moment
+    return login_client(anonymous_client, "membre1")
+
+
+def test_response_gives_server_now_in_paris_time(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    client = member_at(anonymous_client, app_clock, JUNE_NOW)
+    response = client.get(URL, params=JUNE_DAY)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["now"] == "2030-06-03T10:15:00+02:00"
+    assert set(body) == {"start", "end", "now", "resources"}
+    assert body["resources"]
+    for resource in body["resources"]:
+        assert set(resource) == {"id", "name", "type", "busy"}
+
+
+def test_now_follows_injected_clock_to_the_second_in_winter(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    moment = datetime(2030, 1, 15, 9, 0, 42, 999_000, tzinfo=UTC)
+    client = member_at(anonymous_client, app_clock, moment)
+    body = client.get(URL, params={"start": "2030-01-15T08:00", "end": "2030-01-15T22:00"}).json()
+    assert body["now"] == "2030-01-15T10:00:42+01:00"
+
+
+def test_now_is_given_even_for_a_past_or_future_period(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    client = member_at(anonymous_client, app_clock, JUNE_NOW)
+    for day in ("2030-05-01", "2030-07-01"):
+        body = client.get(URL, params={"start": f"{day}T08:00", "end": f"{day}T22:00"}).json()
+        assert body["now"] == "2030-06-03T10:15:00+02:00"
+
+
+def test_slot_starting_exactly_now_is_bookable(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    # Horloge à 10 h 00 heure de Paris : le créneau de 10 h 00 n'est pas passé.
+    client = member_at(anonymous_client, app_clock, datetime(2030, 6, 3, 8, 0, tzinfo=UTC))
+    availability = client.get(URL, params=JUNE_DAY).json()
+    assert availability["now"] == "2030-06-03T10:00:00+02:00"
+    response = client.post(
+        "/api/v1/bookings",
+        json={"resource_ids": [1], "start": "2030-06-03T10:00", "end": "2030-06-03T10:30"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["start"] == "2030-06-03T10:00:00+02:00"
+    # Le créneau précédent, commencé avant 10 h 00, est refusé.
+    earlier = client.post(
+        "/api/v1/bookings",
+        json={"resource_ids": [2], "start": "2030-06-03T09:30", "end": "2030-06-03T10:00"},
+    )
+    assert earlier.status_code == 400
+    assert earlier.json()["erreur"]["code"] == "slot_in_past"
