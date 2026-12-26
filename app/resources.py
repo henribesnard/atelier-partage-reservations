@@ -34,7 +34,7 @@ from app.auth import CurrentUser, ProtectedRoute, check_admin, current_user, req
 from app.config import get_db_path
 from app.db import connect, format_utc, transaction, utc_now
 from app.errors import ApiError
-from app.text_rules import check_payload_texts
+from app.text_rules import check_payload_texts, has_visible_character
 
 NAME_MAX_LENGTH = 100
 DESCRIPTION_MAX_LENGTH = 1000
@@ -57,6 +57,9 @@ class ResourceCreate(BaseModel):
 
     Les textes sont rognés ; les longueurs se comptent après rognage, en
     caractères. ``usage_info`` vide après rognage équivaut à son absence.
+    Le nom doit en outre contenir au moins un caractère visible (lettre,
+    chiffre, ponctuation ou symbole Unicode ; session 13, retour 6) :
+    sinon il est refusé avec le code ``name_empty``.
     """
 
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -79,8 +82,13 @@ class ResourceCreate(BaseModel):
     @classmethod
     def _check_name(cls, value: str) -> str:
         value = value.strip()
-        if not value:
-            raise PydanticCustomError("name_empty", "Le nom est obligatoire.")
+        # Retour 6 (session 13) : un nom sans aucun caractère visible
+        # (espaces, caractères de format, marques combinantes seules…) est
+        # refusé comme un nom vide, avec le code existant ``name_empty``.
+        if not has_visible_character(value):
+            raise PydanticCustomError(
+                "name_empty", "Le nom est obligatoire et doit contenir au moins un caractère visible."
+            )
         if len(value) > NAME_MAX_LENGTH:
             raise PydanticCustomError("name_too_long", "Nom trop long.")
         return value
