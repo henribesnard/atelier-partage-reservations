@@ -12,6 +12,13 @@
  * concernées, retrouvés à partir des identifiants renvoyés par l'API :
  * aucune autre information sur les autres réservations n'est montrée.
  * Le texte est toujours écrit avec textContent.
+ *
+ * Heures passées (session 16, retour 4) : pour la date choisie, la page lit
+ * l'heure du serveur (champ now de GET /api/v1/availability) et rend non
+ * sélectionnables (disabled) les heures de début strictement antérieures.
+ * Un début égal à now reste proposé, comme l'accepte l'API. L'horloge du
+ * navigateur ne sert qu'à proposer la date et l'heure par défaut ; l'API
+ * reste juge et sa réponse 400 slot_in_past est affichée si elle survient.
  */
 (function () {
   'use strict';
@@ -38,6 +45,7 @@
     invalidDate: 'Date invalide : utilisez le format JJ/MM/AAAA.',
     invalidTime: 'Choisissez une heure de début entre 08 h 00 et 21 h 30.',
     slotInPast: 'Ce créneau est déjà passé : choisissez une date ou une heure à venir.',
+    dayOver: 'Plus aucune heure de début n\'est disponible à cette date : choisissez une date à venir.',
     noteTooLong: 'La note ne peut pas dépasser 500 caractères.',
     summaryReady: 'Vérifiez le résumé, puis confirmez la réservation.',
     changed: 'Vos choix ont changé : vérifiez de nouveau la réservation.',
@@ -73,6 +81,10 @@
   // Demande vérifiée et affichée dans le résumé (null sinon).
   var pending = null;
   var sending = false;
+  // Heure du serveur, 'AAAA-MM-JJTHH:MM:SS' à Paris (null tant qu'inconnue).
+  var serverNow = null;
+  // Seule la dernière lecture de l'heure du serveur est appliquée.
+  var nowRequestNumber = 0;
 
   function showStatus(text) {
     A.setText(status, text);
@@ -156,6 +168,78 @@
       return { day: dayString(parseDay(now.day) + DAY_MS), minutes: OPENING_MINUTES };
     }
     return { day: now.day, minutes: next };
+  }
+
+  /* Début 'AAAA-MM-JJTHH:MM:SS' (heure de Paris) d'un créneau. */
+  function slotStartKey(day, startMinutes) {
+    return day + 'T' + minutesToValue(startMinutes) + ':00';
+  }
+
+  /* Vrai si le début est strictement antérieur à l'heure du serveur. */
+  function isPastStart(day, startMinutes) {
+    return serverNow !== null && slotStartKey(day, startMinutes) < serverNow;
+  }
+
+  /*
+   * Pose disabled sur les heures de début passées de la date choisie. Si
+   * l'heure sélectionnée est passée, la première heure à venir est choisie.
+   * Renvoie vrai s'il reste au moins une heure de début proposée.
+   */
+  function applyPastStarts() {
+    var day = parseDay(dateInput.value) === null ? null : dateInput.value;
+    var options = startSelect.options;
+    var firstOpen = null;
+    for (var i = 0; i < options.length; i += 1) {
+      var minutes = parseStart(options[i].value);
+      options[i].disabled = day !== null && minutes !== null && isPastStart(day, minutes);
+      if (!options[i].disabled && firstOpen === null) {
+        firstOpen = options[i];
+      }
+    }
+    var selected = startSelect.options[startSelect.selectedIndex];
+    if (selected && selected.disabled && firstOpen) {
+      startSelect.value = firstOpen.value;
+    }
+    updateEnd();
+    return firstOpen !== null;
+  }
+
+  /* Lit now de GET /api/v1/availability pour la date choisie. */
+  function refreshServerNow() {
+    var day = dateInput.value;
+    nowRequestNumber += 1;
+    var current = nowRequestNumber;
+    if (parseDay(day) === null) {
+      applyPastStarts();
+      return Promise.resolve();
+    }
+    var params = new URLSearchParams();
+    params.set('start', day + 'T' + minutesToValue(OPENING_MINUTES));
+    params.set('end', day + 'T' + minutesToValue(LAST_START_MINUTES + SLOT_MINUTES));
+    return A.api('/availability?' + params.toString()).then(
+      function (body) {
+        if (current !== nowRequestNumber) {
+          return;
+        }
+        var now = A.parisDateTimeKey(body && body.now);
+        if (now !== null) {
+          serverNow = now;
+          dateInput.min = now.slice(0, 10);
+        }
+        if (!applyPastStarts()) {
+          showStatus(TEXTS.dayOver);
+        } else if (status.textContent === TEXTS.dayOver) {
+          showStatus(TEXTS.ready);
+        }
+      },
+      function () {
+        // Sans heure du serveur, les heures restent proposées : l'API
+        // refusera un créneau passé (400 slot_in_past), message affiché.
+        if (current === nowRequestNumber) {
+          applyPastStarts();
+        }
+      }
+    );
   }
 
   function updateEnd() {
@@ -254,8 +338,7 @@
     if (startMinutes === null) {
       return { error: TEXTS.invalidTime };
     }
-    var now = parisNow();
-    if (day < now.day || (day === now.day && startMinutes < now.minutes)) {
+    if (isPastStart(day, startMinutes)) {
       return { error: TEXTS.slotInPast };
     }
     var note = noteInput.value;
@@ -342,6 +425,10 @@
     }
     if (error && error.kind === 'api') {
       showStatus(TEXTS.failedPrefix + (error.message || A.MESSAGES.unexpected));
+      if (error.code === 'slot_in_past') {
+        // Message de l'API conservé ; les heures passées sont mises à jour.
+        refreshServerNow();
+      }
       return;
     }
     showError(error);
@@ -423,6 +510,7 @@
 
   form.addEventListener('input', onChange);
   form.addEventListener('change', onChange);
+  dateInput.addEventListener('change', refreshServerNow);
 
   confirmButton.addEventListener('click', confirmBooking);
 
@@ -447,7 +535,7 @@
         dateInput.value = slot.day;
         startSelect.value = minutesToValue(slot.minutes);
         updateEnd();
-        loadResources(false);
+        loadResources(false).then(refreshServerNow);
       },
       showError
     );

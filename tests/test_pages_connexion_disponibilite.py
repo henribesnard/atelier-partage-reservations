@@ -15,6 +15,7 @@ session 10 l'écran d'administration.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from app.auth import INVALID_CREDENTIALS_MESSAGE
 from app.db import connect
+from tests.conftest import MutableClock, login_client
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
 PAGES = ["/connexion", "/disponibilite"]
@@ -350,6 +352,7 @@ def test_availability_script_period_and_slots() -> None:
     assert "SLOT_MINUTES = 30" in source
     assert "FREE = 'Libre'" in source
     assert "BUSY = 'Occupé'" in source
+    assert "PAST = 'Passé'" in source
     assert "typeSelect.value === 'salle' || typeSelect.value === 'equipement'" in source
     # Le script n'utilise que les bornes des intervalles occupés.
     for field in ("display_name", "login", "user_id", "note"):
@@ -409,6 +412,105 @@ def test_state_texts_are_distinct_french_texts() -> None:
         assert text in sources or text in login_html, key
     assert texts["session"] in login_html
     assert len(set(texts.values())) == len(texts)
+    # États d'un créneau (session 16) : trois textes français distincts.
+    slot_states = {"FREE": "Libre", "BUSY": "Occupé", "PAST": "Passé"}
+    for constant, text in slot_states.items():
+        assert f"{constant} = '{text}'" in sources, constant
+    assert len(set(slot_states.values())) == len(slot_states)
+
+
+# --- Session 16 : créneaux passés (retour 4) ----------------------------------
+
+
+def js_function_body(source: str, name: str) -> str:
+    """Corps (accolades comprises) de ``function name(`` dans ``source``."""
+    start = source.index(f"function {name}(")
+    opening = source.index("{", start)
+    depth = 0
+    for position in range(opening, len(source)):
+        if source[position] == "{":
+            depth += 1
+        elif source[position] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[opening : position + 1]
+    raise AssertionError(f"fonction {name} non terminée")
+
+
+BROWSER_CLOCK = ("Date.now(", "new Date()")
+
+
+def test_slot_state_is_past_before_any_busy_test() -> None:
+    source = strip_js_comments(static_text("disponibilite.js"))
+    body = js_function_body(source, "slotState")
+    assert "function slotState(slotStart, isBusy, now)" in source
+    # Comparaison stricte avec l'heure du serveur : un début égal à now
+    # n'est pas « Passé ».
+    assert "slotStart < now" in body
+    assert "<=" not in body
+    assert body.index("return PAST;") < body.index("BUSY")
+    assert body.index("return PAST;") < body.index("isBusy ?")
+    assert "return isBusy ? BUSY : FREE;" in body
+    # Ni l'horloge du navigateur, ni dans la fonction, ni dans le script.
+    for forbidden in BROWSER_CLOCK:
+        assert forbidden not in body, forbidden
+        assert forbidden not in source, forbidden
+
+
+def test_slot_state_uses_now_of_the_response() -> None:
+    source = strip_js_comments(static_text("disponibilite.js"))
+    render = js_function_body(source, "render")
+    assert "A.parisDateTimeKey(body.now)" in render
+    assert "renderResource(resource, days, now)" in render
+    assert "renderDay(day, busyKeys, now, " in js_function_body(source, "renderResource")
+    day = js_function_body(source, "renderDay")
+    assert "slotState(slot.key + ':00', Boolean(busyKeys[slot.key]), now)" in day
+    # Le texte de l'état est écrit par createElement (textContent).
+    assert "A.createElement('span', slot.state, 'creneau-etat')" in day
+    assert "STATE_CLASSES[PAST] = 'creneau creneau-passe'" in source
+    assert "passé', 'passés'" in day
+
+
+def test_common_paris_key_reads_an_instant_without_browser_clock() -> None:
+    source = strip_js_comments(static_text("commun.js"))
+    body = js_function_body(source, "parisDateTimeKey")
+    assert "Date.parse(value)" in body
+    assert "parisParts(date)" in body
+    assert "getUTCSeconds()" in body
+    for forbidden in BROWSER_CLOCK:
+        assert forbidden not in body, forbidden
+    assert "parisDateTimeKey: parisDateTimeKey" in source
+
+
+def test_availability_page_shows_server_reference_time(page_client: TestClient) -> None:
+    html = page_client.get("/disponibilite").text
+    parser = parse(html)
+    tag, _ = parser.by_id("heure-reference")
+    assert tag == "p"
+    assert "« Passé »" in html
+    source = strip_js_comments(static_text("disponibilite.js"))
+    assert "document.getElementById('heure-reference')" in source
+    assert "'Heure de référence du serveur : '" in source
+    assert "A.setText(referenceText, '')" in js_function_body(source, "clearResults")
+
+
+def test_server_now_shares_the_slot_key_frame(
+    anonymous_client: TestClient, app_clock: MutableClock
+) -> None:
+    # 2030-06-03 10 h 15 à Paris : la page compare 'AAAA-MM-JJTHH:MM:SS'.
+    app_clock.now = datetime(2030, 6, 3, 8, 15, tzinfo=UTC)
+    client = login_client(anonymous_client, "membre1")
+    response = client.get(
+        "/api/v1/availability", params={"start": "2030-06-03T08:00", "end": "2030-06-03T22:00"}
+    )
+    assert response.status_code == 200
+    now = response.json()["now"]
+    assert now == "2030-06-03T10:15:00+02:00"
+    key = now[:19]
+    slot_keys = [f"2030-06-03T{m // 60:02d}:{m % 60:02d}:00" for m in range(8 * 60, 22 * 60, 30)]
+    past = [slot for slot in slot_keys if slot < key]
+    assert past[0] == "2030-06-03T08:00:00" and past[-1] == "2030-06-03T10:00:00"
+    assert len(past) == 5
 
 
 def test_401_redirects_to_login() -> None:
@@ -557,3 +659,13 @@ def test_readme_describes_interface() -> None:
     assert "`/connexion`" in readme
     assert "`/disponibilite`" in readme
     assert "Se déconnecter" in readme
+
+
+def test_docs_describe_past_slots_and_server_now() -> None:
+    root = Path(__file__).resolve().parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "« Libre », « Occupé » ou « Passé »" in readme
+    assert "heure de référence est celle du serveur" in readme
+    api_doc = (root / "docs" / "API.md").read_text(encoding="utf-8")
+    assert '"now": "2030-06-03T10:15:00+02:00"' in api_doc
+    assert "- `now` : l'instant courant selon l'horloge du serveur" in api_doc
