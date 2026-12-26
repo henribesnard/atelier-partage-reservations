@@ -350,7 +350,7 @@ def test_application_database_with_hot_journal_is_accepted(
     for index in range(300):
         raw.execute(
             "INSERT INTO resource (type, name, description, status, created_at) "
-            "VALUES ('outil', ?, ?, 'active', ?)",
+            "VALUES ('equipement', ?, ?, 'active', ?)",
             (f"Outil fictif {index}", "x" * 400, NOW),
         )
     crashed = tmp_path / "crash" / "atelier.db"
@@ -359,8 +359,17 @@ def test_application_database_with_hot_journal_is_accepted(
     shutil.copy(f"{source}-journal", f"{crashed}-journal")
     raw.execute("ROLLBACK")
     raw.close()
+    # Le journal est bien « chaud » : une lecture seule simple échoue.
+    probe = sqlite3.connect(f"{crashed.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        with pytest.raises(sqlite3.OperationalError) as info:
+            probe.execute("SELECT COUNT(*) FROM resource").fetchone()
+        assert info.value.sqlite_errorname == "SQLITE_READONLY_ROLLBACK"
+    finally:
+        probe.close()
 
     assert init_db(crashed, clock=fixed_clock) == []
+    assert not Path(f"{crashed}-journal").exists()
 
     connection = connect(crashed)
     try:
