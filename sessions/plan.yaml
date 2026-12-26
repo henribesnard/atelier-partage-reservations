@@ -15,13 +15,17 @@ phases:
   - code: "E"
     titre: "Livraison"
     objectif: "tests d'acceptation de bout en bout, traçabilité et documentation finale de la v1."
+  - code: "F"
+    titre: "Corrections et évolutions de la livraison 1"
+    objectif: "chacun des dix retours de `spec/retours-01.md` est corrigé, couvert par un test qui reproduit le défaut et tracé dans `docs/TRACABILITE.md`."
 jalons:
   - code: H01
     objet: "Revue du catalogue et des rôles : après la session 06, le porteur vérifie dans le navigateur les ressources fictives, les deux rôles (membre et administrateur), les limites de l'installation locale, et l'usage au clavier et à 390 px ; les sessions 09 et 10 attendent sa levée."
 suites:
   - "Gestion des comptes membres par l'administrateur (création, désactivation, changement de mot de passe) : hors v1 (Q8)."
-  - "Réservation de plusieurs créneaux consécutifs en une demande : exclue de la v1 par décision du porteur (Q2)."
   - "Modification d'une réservation existante et désarchivage ou modification d'une ressource."
-  - "Tests d'interface automatisés dans un vrai navigateur (clavier, 390 px), aujourd'hui vérifiés à la main au jalon H01 et en recette."
+  - "Tests d'interface automatisés dans un vrai navigateur (clavier, 390 px, coupure réseau, créneaux passés), aujourd'hui vérifiés à la main en recette."
   - "Purge des sessions expirées de la table `user_session`."
-  - "Éléments du § 10 de la spécification (réservations récurrentes, notifications, calendrier externe, déploiement public, plusieurs ateliers…) à réexaminer après la livraison."
+  - "Clé d'idempotence stockée pour la création de réservation, si la règle de non-chevauchement ne suffit plus (hypothèse Q4 de la critique v2)."
+  - "Durée maximale de réservation inférieure à la journée d'ouverture, si le porteur en fixe une (hypothèse Q2 de la critique v2)."
+  - "Éléments du § 10 de la spécification (réservations récurrentes, notifications, calendrier externe, déploiement public, plusieurs ateliers…) à réexaminer après la livraison 2."
