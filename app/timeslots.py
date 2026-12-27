@@ -5,9 +5,11 @@
 - ``parse_instant`` lit un instant ISO 8601 reçu du client : avec décalage
   (``Z``, ``+02:00``…) il est pris tel quel ; sans décalage, il est lu en
   heure de Paris. Le résultat est toujours en UTC.
-- ``validate_slot`` applique le créneau standard : une seule demi-heure,
-  bornes alignées sur ``:00`` ou ``:30``, entre 08 h 00 et 22 h 00 heure de
-  Paris, début non passé selon l'horloge injectée.
+- ``validate_slot`` applique la règle de créneau : une ou plusieurs
+  demi-heures consécutives (de 30 minutes à 14 heures, session 18, retour
+  10), début et fin le même jour civil de Paris, bornes alignées sur ``:00``
+  ou ``:30``, entre 08 h 00 et 22 h 00 heure de Paris, début non passé selon
+  l'horloge injectée.
 - ``validate_period`` contrôle une période de consultation : début avant la
   fin, 31 jours au plus.
 - ``get_now`` est la dépendance d'horloge des routes : elle lit l'horloge
@@ -31,6 +33,8 @@ from app.errors import ApiError
 
 PARIS = ZoneInfo("Europe/Paris")
 
+# Pas de la grille horaire : durée minimale d'une réservation et pas de ses
+# bornes. La durée maximale (14 heures) découle de la plage d'ouverture.
 SLOT_DURATION = timedelta(minutes=30)
 OPENING_TIME = time(8, 0)
 CLOSING_TIME = time(22, 0)
@@ -126,7 +130,8 @@ def validate_slot(start: datetime, end: datetime, now: datetime) -> tuple[dateti
     Contrôles, dans cet ordre (``400`` au premier échec) :
 
     1. ``invalid_interval`` : fin avant ou égale au début ;
-    2. ``invalid_duration`` : durée différente de 30 minutes ;
+    2. ``invalid_duration`` : début et fin qui ne tombent pas le même jour
+       civil de Paris (seul cas de ce code) ;
     3. ``slot_not_aligned`` : une borne hors ``:00`` / ``:30`` (secondes
        comprises) ;
     4. ``outside_opening_hours`` : début avant 08 h 00 ou fin après 22 h 00,
@@ -134,7 +139,8 @@ def validate_slot(start: datetime, end: datetime, now: datetime) -> tuple[dateti
     5. ``slot_in_past`` : début antérieur à ``now`` (un début égal à
        ``now`` est accepté).
 
-    Les trois instants doivent être conscients de leur fuseau
+    Toute durée multiple de 30 minutes est donc acceptée, de 30 minutes à
+    14 heures (08 h 00 à 22 h 00), le même jour. Les trois instants doivent être conscients de leur fuseau
     (``ValueError`` sinon).
     """
     start_utc = to_utc(start)
@@ -143,11 +149,11 @@ def validate_slot(start: datetime, end: datetime, now: datetime) -> tuple[dateti
 
     if end_utc <= start_utc:
         raise _invalid_interval()
-    if end_utc - start_utc != SLOT_DURATION:
+    if start_utc.astimezone(PARIS).date() != end_utc.astimezone(PARIS).date():
         raise ApiError(
             400,
             "invalid_duration",
-            "Une réservation dure exactement 30 minutes.",
+            "Le début et la fin d'une réservation doivent tomber le même jour, heure de Paris.",
         )
     for bound in (start_utc, end_utc):
         local = bound.astimezone(PARIS)

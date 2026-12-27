@@ -23,7 +23,7 @@
   </header>
   <main id="contenu" class="page page-moyenne" tabindex="-1">
     <h1>Nouvelle réservation</h1>
-    <p class="aide">Une réservation dure 30 minutes, entre 08 h 00 et 22 h 00, heure de Paris. Elle peut porter sur une à dix ressources à la fois.</p>
+    <p class="aide">Une réservation couvre une ou plusieurs demi-heures consécutives du même jour, de 30 minutes à 14 heures, entre 08 h 00 et 22 h 00, heure de Paris. Elle peut porter sur une à dix ressources à la fois.</p>
     <form id="formulaire-reservation" class="formulaire" novalidate>
       <fieldset id="choix-ressources" class="groupe">
         <legend>Ressources à réserver</legend>
@@ -34,7 +34,7 @@
         <input id="date-reservation" name="date" type="date" required>
       </div>
       <div class="champ">
-        <label for="heure-debut">Heure de début (créneau de 30 minutes)</label>
+        <label for="heure-debut">Heure de début</label>
         <select id="heure-debut" name="debut" required>
           <option value="08:00">08 h 00</option>
           <option value="08:30">08 h 30</option>
@@ -66,7 +66,40 @@
           <option value="21:30">21 h 30</option>
         </select>
       </div>
-      <p class="fin-calculee">Fin : <output id="heure-fin" for="heure-debut" aria-live="polite">08 h 30</output></p>
+      <div class="champ">
+        <label for="heure-fin">Heure de fin</label>
+        <select id="heure-fin" name="fin" required aria-describedby="duree-calculee">
+          <option value="08:30" selected>08 h 30</option>
+          <option value="09:00">09 h 00</option>
+          <option value="09:30">09 h 30</option>
+          <option value="10:00">10 h 00</option>
+          <option value="10:30">10 h 30</option>
+          <option value="11:00">11 h 00</option>
+          <option value="11:30">11 h 30</option>
+          <option value="12:00">12 h 00</option>
+          <option value="12:30">12 h 30</option>
+          <option value="13:00">13 h 00</option>
+          <option value="13:30">13 h 30</option>
+          <option value="14:00">14 h 00</option>
+          <option value="14:30">14 h 30</option>
+          <option value="15:00">15 h 00</option>
+          <option value="15:30">15 h 30</option>
+          <option value="16:00">16 h 00</option>
+          <option value="16:30">16 h 30</option>
+          <option value="17:00">17 h 00</option>
+          <option value="17:30">17 h 30</option>
+          <option value="18:00">18 h 00</option>
+          <option value="18:30">18 h 30</option>
+          <option value="19:00">19 h 00</option>
+          <option value="19:30">19 h 30</option>
+          <option value="20:00">20 h 00</option>
+          <option value="20:30">20 h 30</option>
+          <option value="21:00">21 h 00</option>
+          <option value="21:30">21 h 30</option>
+          <option value="22:00">22 h 00</option>
+        </select>
+      </div>
+      <p id="duree-calculee" class="fin-calculee">Durée : <output id="duree" for="heure-debut heure-fin" aria-live="polite">30 min</output></p>
       <div class="champ">
         <label for="note-reservation">Note (facultative, 500 caractères au plus)</label>
         <textarea id="note-reservation" name="note" rows="3" maxlength="500" aria-describedby="aide-note"></textarea>
@@ -83,6 +116,8 @@
         <dd id="resume-date"></dd>
         <dt>Heures</dt>
         <dd id="resume-heures"></dd>
+        <dt>Durée</dt>
+        <dd id="resume-duree"></dd>
         <dt>Note</dt>
         <dd id="resume-note"></dd>
       </dl>

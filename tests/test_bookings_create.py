@@ -254,7 +254,12 @@ def test_user_id_in_body_is_refused(member_client: TestClient, db_path: Path) ->
     [
         pytest.param("2030-01-20T10:30", "2030-01-20T10:00", "invalid_interval", id="inverse"),
         pytest.param("2030-01-20T10:00", "2030-01-20T10:00", "invalid_interval", id="vide"),
-        pytest.param("2030-01-20T10:00", "2030-01-20T11:00", "invalid_duration", id="une-heure"),
+        # Session 18 (retour 10) : une heure est acceptée (voir
+        # ``test_one_hour_slot_is_accepted``) ; ``invalid_duration`` ne vise
+        # plus qu'un début et une fin de jours civils de Paris différents.
+        pytest.param(
+            "2030-01-20T21:30", "2030-01-21T08:00", "invalid_duration", id="jours-differents"
+        ),
         pytest.param("2030-01-20T10:15", "2030-01-20T10:45", "slot_not_aligned", id="quart"),
         pytest.param(
             "2030-01-20T10:00:10", "2030-01-20T10:30:10", "slot_not_aligned", id="secondes"
@@ -277,6 +282,15 @@ def test_slot_rules_apply(
     assert response.status_code == 400, response.text
     assert _error(response)["code"] == code
     assert _counts(db_path) == (0, 0)
+
+
+def test_one_hour_slot_is_accepted(member_client: TestClient, db_path: Path) -> None:
+    """Ancien cas ``une-heure`` : accepté depuis la session 18 (retour 10)."""
+    response = member_client.post(URL, json=_payload(start="2030-01-20T10:00", end="2030-01-20T11:00"))
+    assert response.status_code == 201, response.text
+    assert response.json()["start"] == "2030-01-20T10:00:00+01:00"
+    assert response.json()["end"] == "2030-01-20T11:00:00+01:00"
+    assert _counts(db_path) == (1, 1)
 
 
 # --- Corps invalide, ressources inconnues ou archivées (critère 3) --------

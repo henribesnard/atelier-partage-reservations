@@ -2,9 +2,10 @@
  * Écran « Nouvelle réservation » : GET /api/v1/resources, puis
  * POST /api/v1/bookings.
  *
- * Parcours : le membre coche une à dix ressources actives, choisit une date
- * et une heure de début (créneau de 30 minutes entre 08 h 00 et 22 h 00,
- * heure de Paris) et, s'il le souhaite, une note. « Vérifier la
+ * Parcours : le membre coche une à dix ressources actives, choisit une date,
+ * une heure de début et une heure de fin (une ou plusieurs demi-heures
+ * consécutives du même jour, de 30 minutes à 14 heures, entre 08 h 00 et
+ * 22 h 00, heure de Paris) et, s'il le souhaite, une note. « Vérifier la
  * réservation » affiche un résumé sans rien envoyer ; seul le bouton
  * « Confirmer la réservation » du résumé appelle POST /api/v1/bookings.
  *
@@ -12,6 +13,12 @@
  * concernées, retrouvés à partir des identifiants renvoyés par l'API :
  * aucune autre information sur les autres réservations n'est montrée.
  * Le texte est toujours écrit avec textContent.
+ *
+ * Heure de fin (session 18, retour 10) : la liste <select id="heure-fin">
+ * propose les fins de début + 30 minutes à 22 h 00 par pas de 30 minutes
+ * (endChoices). Elle est reconstruite à chaque changement de l'heure de
+ * début, avec début + 30 minutes par défaut (endOf). La durée est affichée
+ * sous la liste et dans le résumé (durationLabel).
  *
  * Heures passées (session 16, retour 4) : pour la date choisie, la page lit
  * l'heure du serveur (champ now de GET /api/v1/availability) et rend non
@@ -37,6 +44,7 @@
 
   var OPENING_MINUTES = 8 * 60;
   var LAST_START_MINUTES = 21 * 60 + 30;
+  var CLOSING_MINUTES = 22 * 60;
   var SLOT_MINUTES = 30;
   var MAX_RESOURCES = 10;
   var NOTE_MAX_LENGTH = 500;
@@ -56,6 +64,7 @@
     missingDate: 'Choisissez une date.',
     invalidDate: 'Date invalide : utilisez le format JJ/MM/AAAA.',
     invalidTime: 'Choisissez une heure de début entre 08 h 00 et 21 h 30.',
+    invalidEnd: 'Choisissez une heure de fin après l\'heure de début, au plus tard 22 h 00.',
     slotInPast: 'Ce créneau est déjà passé : choisissez une date ou une heure à venir.',
     dayOver: 'Plus aucune heure de début n\'est disponible à cette date : choisissez une date à venir.',
     noteTooLong: 'La note ne peut pas dépasser 500 caractères.',
@@ -78,12 +87,14 @@
   var choiceList = document.getElementById('liste-choix');
   var dateInput = document.getElementById('date-reservation');
   var startSelect = document.getElementById('heure-debut');
-  var endOutput = document.getElementById('heure-fin');
+  var endSelect = document.getElementById('heure-fin');
+  var durationOutput = document.getElementById('duree');
   var noteInput = document.getElementById('note-reservation');
   var summary = document.getElementById('resume');
   var summaryResources = document.getElementById('resume-ressources');
   var summaryDate = document.getElementById('resume-date');
   var summaryTimes = document.getElementById('resume-heures');
+  var summaryDuration = document.getElementById('resume-duree');
   var summaryNote = document.getElementById('resume-note');
   var confirmButton = document.getElementById('bouton-confirmer');
   var editButton = document.getElementById('bouton-modifier');
@@ -99,6 +110,8 @@
   var serverNow = null;
   // Seule la dernière lecture de l'heure du serveur est appliquée.
   var nowRequestNumber = 0;
+  // Heure de début (minutes) pour laquelle les fins proposées ont été calculées.
+  var endsStartMinutes = null;
 
   function showStatus(text) {
     A.setText(status, text);
@@ -131,9 +144,53 @@
     return pad(Math.floor(minutes / 60)) + ' h ' + pad(minutes % 60);
   }
 
-  /* Fin calculée : début + 30 minutes ('21:30' -> '22:00'). */
+  /* Fin proposée par défaut : début + 30 minutes ('21:30' -> '22:00'). */
   function endOf(startMinutes) {
     return startMinutes + SLOT_MINUTES;
+  }
+
+  /*
+   * Fins possibles (minutes) pour un début : de début + 30 minutes à
+   * 22 h 00 par pas de 30 minutes (08:00 -> 08:30 … 22:00, 21:30 -> 22:00).
+   */
+  function endChoices(startMinutes) {
+    var ends = [];
+    for (var minutes = endOf(startMinutes); minutes <= CLOSING_MINUTES; minutes += SLOT_MINUTES) {
+      ends.push(minutes);
+    }
+    return ends;
+  }
+
+  /* 'HH:MM' -> minutes si c'est une fin possible pour ce début, sinon null. */
+  function parseEnd(value, startMinutes) {
+    var match = /^(\d{2}):(\d{2})$/.exec(value || '');
+    if (!match || startMinutes === null) {
+      return null;
+    }
+    var minutes = Number(match[1]) * 60 + Number(match[2]);
+    return endChoices(startMinutes).indexOf(minutes) === -1 ? null : minutes;
+  }
+
+  /* Durée lisible : 30 -> '30 min', 60 -> '1 h', 90 -> '1 h 30', 840 -> '14 h'. */
+  function durationLabel(minutes) {
+    var hours = Math.floor(minutes / 60);
+    var rest = minutes % 60;
+    if (hours === 0) {
+      return rest + ' min';
+    }
+    return rest === 0 ? hours + ' h' : hours + ' h ' + pad(rest);
+  }
+
+  /* Remplit la liste des fins pour ce début ; début + 30 minutes choisi. */
+  function renderEndOptions(startMinutes) {
+    A.clearElement(endSelect);
+    endChoices(startMinutes).forEach(function (minutes) {
+      var option = A.createElement('option', minutesToLabel(minutes));
+      option.value = minutesToValue(minutes);
+      endSelect.appendChild(option);
+    });
+    endSelect.value = minutesToValue(endOf(startMinutes));
+    endsStartMinutes = startMinutes;
   }
 
   function parseDay(value) {
@@ -256,9 +313,17 @@
     );
   }
 
+  /*
+   * Met à jour la liste des fins si l'heure de début a changé (la fin
+   * revient alors à début + 30 minutes), puis la durée affichée.
+   */
   function updateEnd() {
-    var minutes = parseStart(startSelect.value);
-    A.setText(endOutput, minutes === null ? '—' : minutesToLabel(endOf(minutes)));
+    var startMinutes = parseStart(startSelect.value);
+    if (startMinutes !== null && startMinutes !== endsStartMinutes) {
+      renderEndOptions(startMinutes);
+    }
+    var endMinutes = parseEnd(endSelect.value, startMinutes);
+    A.setText(durationOutput, endMinutes === null ? '—' : durationLabel(endMinutes - startMinutes));
   }
 
   /* --- Ressources --------------------------------------------------------- */
@@ -359,7 +424,10 @@
     if (note.length > NOTE_MAX_LENGTH) {
       return { error: TEXTS.noteTooLong };
     }
-    var endMinutes = endOf(startMinutes);
+    var endMinutes = parseEnd(endSelect.value, startMinutes);
+    if (endMinutes === null) {
+      return { error: TEXTS.invalidEnd };
+    }
     return {
       resourceIds: ids,
       day: day,
@@ -389,6 +457,7 @@
     });
     A.setText(summaryDate, dayLabel(request.day));
     A.setText(summaryTimes, slotText(request) + ' (heure de Paris)');
+    A.setText(summaryDuration, durationLabel(request.endMinutes - request.startMinutes));
     A.setText(summaryNote, request.note === null ? TEXTS.noNote : request.note);
     summary.hidden = false;
     confirmButton.disabled = false;

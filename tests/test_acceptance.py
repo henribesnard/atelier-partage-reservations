@@ -506,12 +506,22 @@ def test_ac_11_invalid_inputs_unknown_ids_and_states_give_documented_errors(
     for body, code in [
         ({"resource_ids": [1], "start": "2030-06-03 10:00", "end": "2030-06-03T10:30"}, "invalid_datetime"),
         ({"resource_ids": [1], "start": "2030-06-03T10:30", "end": "2030-06-03T10:00"}, "invalid_interval"),
-        ({"resource_ids": [1], "start": "2030-06-03T10:00", "end": "2030-06-03T11:00"}, "invalid_duration"),
+        # Session 18 (retour 10) : seul un début et une fin de jours différents.
+        ({"resource_ids": [1], "start": "2030-06-03T21:30", "end": "2030-06-04T08:00"}, "invalid_duration"),
         ({"resource_ids": [1], "start": "2030-06-03T10:15", "end": "2030-06-03T10:45"}, "slot_not_aligned"),
         ({"resource_ids": [1], "start": "2030-06-03T07:00", "end": "2030-06-03T07:30"}, "outside_opening_hours"),
         ({"resource_ids": [1], "start": "2030-01-15T09:30", "end": "2030-01-15T10:00"}, "slot_in_past"),
     ]:
         _expect_error(member_client.post(BOOKINGS_URL, json=body), 400, code)
+
+    # Session 18 (retour 10) : une heure le même jour est acceptée (ressource 4,
+    # jour sans autre réservation dans ce test).
+    one_hour = member_client.post(
+        BOOKINGS_URL,
+        json={"resource_ids": [4], "start": "2030-06-05T10:00", "end": "2030-06-05T11:00"},
+    )
+    assert one_hour.status_code == 201, one_hour.text
+    assert one_hour.json()["end"] == "2030-06-05T11:00:00+02:00"
 
     # Paramètre de requête inconnu et identifiant non entier : 400.
     _expect_error(member_client.get(f"{BOOKINGS_URL}?inconnu=1"), 400, "invalid_request")
