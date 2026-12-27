@@ -18,11 +18,17 @@ Trois tests complètent les scénarios d'acceptation :
 - ``test_ci_publishes_junit_artifact_named_junit`` vérifie que le workflow
   CI publie l'artefact ``junit`` (AC-13) ;
 - ``test_tracabilite_matrix_covers_every_ac_and_rg`` vérifie que
-  ``docs/TRACABILITE.md`` couvre AC-01 à AC-13 et RG-01 à RG-10 (critère 2).
+  ``docs/TRACABILITE.md`` couvre AC-01 à AC-13 et RG-01 à RG-10 (critère 2) ;
+- ``test_tracabilite_retour_rows_cover_r01_to_r10_and_cited_tests_exist``
+  vérifie que la section « Retours de la livraison 1 » de
+  ``docs/TRACABILITE.md`` couvre R-01 à R-10, chaque ligne citant une session
+  S-12 à S-18 et au moins un test dont la fonction existe dans le fichier
+  cité (session 19).
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import sqlite3
 import threading
@@ -624,3 +630,45 @@ def test_tracabilite_matrix_covers_every_ac_and_rg() -> None:
     # AC-12 renvoie en plus à la recette manuelle du jalon H01.
     ac12 = next(row for row in rows if row.startswith("| AC-12 "))
     assert "H01" in ac12
+
+
+def test_tracabilite_retour_rows_cover_r01_to_r10_and_cited_tests_exist() -> None:
+    """La section « Retours de la livraison 1 » couvre R-01 à R-10 (S-19).
+
+    Chaque ligne cite la session qui a traité le retour (S-12 à S-18) et au
+    moins un test sous la forme ``tests/test_….py::test_…`` ; chaque fonction
+    de test citée existe dans le fichier cité.
+    """
+    text = (REPO_ROOT / "docs" / "TRACABILITE.md").read_text(encoding="utf-8")
+    heading = "## Retours de la livraison 1"
+    assert heading in text, "section « Retours de la livraison 1 » absente"
+    after = text.split(heading, 1)[1]
+    section = after.split("\n## ", 1)[0]
+    rows = [
+        line
+        for line in section.splitlines()
+        if re.match(r"^\| R-\d{2} \|", line)
+    ]
+    retour_ids = {re.match(r"^\| (R-\d{2}) \|", row).group(1) for row in rows}
+    expected = {f"R-{n:02d}" for n in range(1, 11)}
+    assert retour_ids == expected, f"retours couverts : {sorted(retour_ids)}"
+
+    test_ref = re.compile(r"(tests/test_[A-Za-z0-9_]+\.py)::(test_[A-Za-z0-9_]+)")
+    for row in rows:
+        session = re.search(r"\bS-(\d{2})\b", row)
+        assert session is not None, f"aucune session citée : {row}"
+        assert 12 <= int(session.group(1)) <= 18, f"session hors S-12 à S-18 : {row}"
+        refs = test_ref.findall(row)
+        assert refs, f"aucun test cité : {row}"
+        for file_name, function_name in refs:
+            path = REPO_ROOT / file_name
+            assert path.is_file(), f"{file_name} introuvable (cité dans : {row})"
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=file_name)
+            defined = {
+                node.name
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            }
+            assert function_name in defined, (
+                f"{file_name}::{function_name} n'existe pas (cité dans : {row})"
+            )
