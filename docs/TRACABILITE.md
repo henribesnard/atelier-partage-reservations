@@ -16,7 +16,15 @@ Ce document associe chaque critère d'acceptation (AC-01 à AC-13, spécificatio
 | S-08 | API de consultation et d'annulation des réservations |
 | S-09 | Interface : parcours membre |
 | S-10 | Interface : parcours administrateur |
-| S-11 | Tests de bout en bout, traçabilité et documentation de livraison (cette session) |
+| S-11 | Tests de bout en bout, traçabilité et documentation de livraison |
+| S-12 | Refus des textes invalides reçus par l'API (retours 1 et 7) |
+| S-13 | Nom de ressource sans caractère visible refusé (retour 6) |
+| S-14 | Contrôle de la base au démarrage (retours 2, 3 et 8) |
+| S-15 | Journal d'erreur interne sans valeur saisie (retour 9) |
+| S-16 | Créneaux passés affichés « Passé » (retour 4) |
+| S-17 | Résultat inconnu après une coupure réseau à la confirmation (retour 5) |
+| S-18 | Réservation de plusieurs créneaux consécutifs (retour 10) |
+| S-19 | Traçabilité des retours et documentation de la livraison 2 (cette session) |
 
 ## Critères d'acceptation (spécification § 8)
 
@@ -52,3 +60,22 @@ Ce document associe chaque critère d'acceptation (AC-01 à AC-13, spécificatio
 - `tests/test_acceptance.py::test_api_doc_lists_every_api_v1_route_of_the_app` compare les routes servies sous `/api/v1` par `app.main:app` aux titres de route de `docs/API.md`.
 - `tests/test_acceptance.py::test_ci_publishes_junit_artifact_named_junit` vérifie que `.github/workflows/ci.yml` publie l'artefact `junit`.
 - `tests/test_acceptance.py::test_tracabilite_matrix_covers_every_ac_and_rg` vérifie que ce document couvre AC-01 à AC-13 et RG-01 à RG-10, chacun avec au moins un fichier de test.
+
+## Retours de la livraison 1
+
+Les dix retours constatés sur la livraison 1 (`spec/retours-01.md`, commit `986ef48`) et leur traitement. Chaque ligne cite la session qui a livré le traitement et au moins un test qui reproduit le défaut (écrit avant la correction, défaillant sur `main`, vert sur la branche de la session — voir le rapport de la session citée).
+
+| Retour | Nature et constat | Session | Test(s) qui le reproduisent |
+| --- | --- | --- | --- |
+| R-01 | Défaut — une note contenant le caractère NUL était acceptée et stockée telle quelle | S-12 | `tests/test_text_rules.py::test_retour_1_note_with_nul_is_refused` |
+| R-02 | Défaut — une base étrangère était complétée par le schéma de l'atelier au démarrage | S-14 | `tests/test_database_guard.py::test_foreign_notes_database_is_refused_without_write` |
+| R-03 | Défaut — un chemin de base invalide produisait une trace Python brute au démarrage | S-14 | `tests/test_database_guard.py::test_uvicorn_refuses_invalid_database_without_traceback` |
+| R-04 | Défaut — des créneaux déjà passés ou commencés étaient affichés « Libre » et réservables | S-16 | `tests/test_availability.py::test_response_gives_server_now_in_paris_time`, `tests/test_pages_connexion_disponibilite.py::test_slot_state_is_past_before_any_busy_test` |
+| R-05 | Défaut — après une coupure réseau à la confirmation, l'écran affichait une erreur alors que la réservation était enregistrée | S-17 | `tests/test_booking_retry.py::test_same_booking_sent_twice_gives_201_then_409_and_one_booking`, `tests/test_booking_retry.py::test_network_failure_on_confirm_shows_unknown_result_not_generic_network` |
+| R-06 | Défaut — une ressource pouvait être créée avec un nom sans aucun caractère visible (U+200B seul) | S-13 | `tests/test_resources.py::test_retour_6_name_of_only_zero_width_spaces_is_refused` |
+| R-07 | Défaut — un texte Unicode invalide (demi-caractère isolé `\ud800`) provoquait une erreur 500 | S-12 | `tests/test_text_rules.py::test_retour_7_login_with_lone_surrogate_is_refused` |
+| R-08 | Défaut — l'application ajoutait ses tables dans une base qui n'était pas la sienne | S-14 | `tests/test_database_guard.py::test_foreign_notes_database_is_refused_without_write`, `tests/test_database.py::test_existing_foreign_database_is_not_reset` |
+| R-09 | Amélioration — le journal d'erreur interne pouvait contenir une valeur saisie par l'utilisateur | S-15 | `tests/test_errors.py::test_internal_error_log_excludes_message_and_locals`, `tests/test_bookings_create.py::test_note_never_appears_in_logs` |
+| R-10 | Amélioration — une réservation durait exactement 30 minutes ; réserver plusieurs créneaux consécutifs en une seule fois | S-18 | `tests/test_multi_slot_bookings.py::test_two_hour_booking_is_one_booking_row` |
+
+Contrôle automatique (S-19) : `tests/test_acceptance.py::test_tracabilite_retour_rows_cover_r01_to_r10_and_cited_tests_exist` vérifie que les lignes R-01 à R-10 sont toutes présentes, que chacune cite une session S-12 à S-18 et au moins un test, et que chaque fonction de test citée existe dans le fichier cité.

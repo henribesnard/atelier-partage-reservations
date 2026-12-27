@@ -135,6 +135,7 @@ Les tests utilisent toujours une base temporaire et ne touchent jamais `data/`. 
 ## Limites de la v1
 
 - **Usage local uniquement** : le serveur écoute sur `127.0.0.1` (`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`) ; la v1 n'est pas conçue pour être exposée sur Internet ni sur un réseau partagé, ne changez pas l'adresse d'écoute.
+- **Refus d'une base qui n'est pas celle de l'atelier** : au démarrage, l'application refuse de toucher un fichier qui n'est pas une base de l'atelier (base d'une autre application, fichier qui n'est pas une base SQLite, dossier, base plus récente que le code ou à laquelle il manque une table de l'atelier) : elle s'arrête avec un code de sortie non nul, un message en français sans trace Python, et ne modifie pas le fichier (voir « Contrôle de la base au démarrage »).
 - **Durée de 30 minutes à 14 heures, le même jour** : une réservation couvre une ou plusieurs demi-heures consécutives, début et fin alignés sur les heures pleines et les demi-heures entre 08 h 00 et 22 h 00, heure de Paris, le même jour ; pas de réservation sur plusieurs jours ni de réservation récurrente, et une réservation existante ne se modifie pas (l'annuler puis en créer une autre).
 - **Pas de gestion de comptes** : la v1 ne contient que les trois comptes de démonstration fictifs ci-dessus ; aucun compte ne peut être créé, modifié ni supprimé depuis l'application.
 
